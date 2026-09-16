@@ -23,7 +23,7 @@
   letter-spacing: 0.05em;
 }
 
-/* Aerospace Tactical Grid & Starfield Background */
+/* Aerospace Tactical Grid & Starfield Background (Default) */
 .space-grid-bg {
   background-image: 
     radial-gradient(1px 1px at 20px 30px, rgba(255, 255, 255, 0.45), rgba(0, 0, 0, 0)),
@@ -33,6 +33,47 @@
     linear-gradient(to right, rgba(14, 165, 233, 0.03) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(14, 165, 233, 0.03) 1px, transparent 1px);
   background-size: 550px 550px, 450px 450px, 600px 600px, 700px 700px, 32px 32px, 32px 32px;
+}
+
+/* Deep Cosmos & Nebula Background (Space Exploration Theme) */
+.space-nebula-bg {
+  background-color: #030209;
+  background-image:
+    radial-gradient(ellipse 60% 40% at 20% 15%, rgba(129, 140, 248, 0.12), transparent 70%),
+    radial-gradient(ellipse 50% 50% at 85% 65%, rgba(192, 132, 252, 0.10), transparent 70%),
+    radial-gradient(ellipse 40% 30% at 50% 90%, rgba(56, 189, 248, 0.08), transparent 70%),
+    radial-gradient(1.5px 1.5px at 50px 80px, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(2px 2px at 180px 240px, rgba(224, 231, 255, 0.9), transparent),
+    radial-gradient(1.2px 1.2px at 320px 120px, rgba(192, 132, 252, 0.7), transparent),
+    radial-gradient(1.8px 1.8px at 490px 380px, rgba(255, 255, 255, 0.85), transparent),
+    linear-gradient(to right, rgba(129, 140, 248, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(129, 140, 248, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 400px 400px, 550px 550px, 320px 320px, 600px 600px, 48px 48px, 48px 48px;
+}
+
+/* Propulsion Blueprint & CAD Avionics Background (Rocket Tech Theme) */
+.blueprint-grid-bg {
+  background-color: #06090f;
+  background-image:
+    linear-gradient(to right, rgba(245, 158, 11, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(245, 158, 11, 0.07) 1px, transparent 1px),
+    linear-gradient(to right, rgba(245, 158, 11, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(245, 158, 11, 0.025) 1px, transparent 1px);
+  background-size: 80px 80px, 80px 80px, 16px 16px, 16px 16px;
+}
+
+/* Deep Field Observatory Background (Telescope Imagery Theme) */
+.telescope-obs-bg {
+  background-color: #020306;
+  background-image:
+    radial-gradient(circle at 50% 10%, rgba(251, 191, 36, 0.09), transparent 60%),
+    radial-gradient(circle at 10% 70%, rgba(244, 63, 94, 0.08), transparent 50%),
+    radial-gradient(1px 1px at 70px 100px, rgba(255, 237, 213, 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 260px 310px, rgba(254, 215, 170, 0.8), transparent),
+    radial-gradient(2px 2px at 420px 160px, rgba(251, 191, 36, 0.9), transparent),
+    linear-gradient(60deg, rgba(251, 191, 36, 0.03) 1px, transparent 1px),
+    linear-gradient(-60deg, rgba(251, 191, 36, 0.03) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 500px 500px, 600px 600px, 700px 700px, 50px 86.6px, 50px 86.6px;
 }
 
 /* Radar Scan line */
@@ -45,8 +86,16 @@
   text-shadow: 0 0 12px rgba(6, 182, 212, 0.6);
 }
 
+.glow-indigo {
+  text-shadow: 0 0 14px rgba(129, 140, 248, 0.6);
+}
+
 .glow-amber {
   text-shadow: 0 0 12px rgba(245, 158, 11, 0.6);
+}
+
+.glow-rose {
+  text-shadow: 0 0 12px rgba(244, 63, 94, 0.6);
 }
 
 .glow-green {

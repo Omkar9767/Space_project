@@ -26,6 +26,7 @@ import { RocketExplodedView } from './RocketExplodedView';
 import { RocketImageViewer } from './RocketImageViewer';
 import { getRocketVisualDossier } from '../data/rocketVisuals';
 import { formatLaunchTimes } from '../services/geoTimezoneService';
+import { DailyThemeData } from '../types';
 
 interface LaunchDetailModalProps {
   launch: LaunchItem | null;
@@ -34,9 +35,10 @@ interface LaunchDetailModalProps {
   timeMode?: TimeDisplayMode;
   onTimeModeChange?: (mode: TimeDisplayMode) => void;
   userLocation?: UserGeoLocation;
+  themeData?: DailyThemeData;
 }
 
-type ModalTab = 'exploded' | 'imagery' | 'vehicle' | 'purpose' | 'pad' | 'notifications';
+type ModalTab = 'purpose' | 'vehicle' | 'imagery' | 'exploded' | 'pad' | 'notifications';
 
 export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
   launch,
@@ -45,10 +47,54 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
   timeMode = 'user',
   onTimeModeChange,
   userLocation,
+  themeData,
 }) => {
-  const [activeTab, setActiveTab] = useState<ModalTab>('exploded');
+  const [activeTab, setActiveTab] = useState<ModalTab>('purpose');
   const [subscription, setSubscription] = useState<NotificationSubscription | null>(null);
   const [countdownString, setCountdownString] = useState<string>('');
+
+  useEffect(() => {
+    setActiveTab('purpose');
+  }, [launch?.id]);
+
+  const activeThemeId = themeData?.id || 'default';
+
+  const modalThemeStyles = {
+    default: {
+      modalBorder: 'border-cyan-500/40 shadow-[0_0_60px_rgba(6,182,212,0.15)]',
+      headerBg: 'from-[#09111f] to-[#060910]',
+      activeTab: 'bg-cyan-500 text-black font-bold shadow-[0_0_15px_rgba(6,182,212,0.4)]',
+      accentText: 'text-cyan-400',
+      tagBadge: 'text-cyan-400 border-cyan-500/30',
+    },
+    deep_cosmos: {
+      modalBorder: 'border-indigo-500/50 shadow-[0_0_60px_rgba(129,140,248,0.25)]',
+      headerBg: 'from-[#0d0926] to-[#060414]',
+      activeTab: 'bg-indigo-600 text-white font-bold shadow-[0_0_15px_rgba(129,140,248,0.5)]',
+      accentText: 'text-indigo-400',
+      tagBadge: 'text-indigo-400 border-indigo-500/30',
+    },
+    rocket_tech: {
+      modalBorder: 'border-amber-500/50 shadow-[0_0_60px_rgba(245,158,11,0.2)]',
+      headerBg: 'from-[#161009] to-[#090b10]',
+      activeTab: 'bg-amber-500 text-black font-bold shadow-[0_0_15px_rgba(245,158,11,0.5)]',
+      accentText: 'text-amber-400',
+      tagBadge: 'text-amber-400 border-amber-500/30',
+    },
+    telescope_imagery: {
+      modalBorder: 'border-amber-400/50 shadow-[0_0_60px_rgba(251,191,36,0.25)]',
+      headerBg: 'from-[#180b19] to-[#08030d]',
+      activeTab: 'bg-gradient-to-r from-amber-400 to-rose-500 text-black font-bold shadow-[0_0_15px_rgba(251,191,36,0.5)]',
+      accentText: 'text-amber-300',
+      tagBadge: 'text-amber-300 border-amber-400/30',
+    },
+  }[activeThemeId] || {
+    modalBorder: 'border-cyan-500/40 shadow-[0_0_60px_rgba(6,182,212,0.15)]',
+    headerBg: 'from-[#09111f] to-[#060910]',
+    activeTab: 'bg-cyan-500 text-black font-bold',
+    accentText: 'text-cyan-400',
+    tagBadge: 'text-cyan-400 border-cyan-500/30',
+  };
 
   const loc = userLocation || {
     country: 'Local',
@@ -118,11 +164,11 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md overflow-y-auto">
       <div
-        className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl border border-cyan-500/40 bg-[#060a12] text-slate-100 shadow-[0_0_60px_rgba(6,182,212,0.15)] overflow-hidden"
+        className={`relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl border ${modalThemeStyles.modalBorder} bg-[#060a12] text-slate-100 overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header: Mission Banner & Visual Identity */}
-        <div className="p-5 sm:p-6 border-b border-slate-800 bg-gradient-to-r from-[#09111f] to-[#060910]">
+        <div className={`p-5 sm:p-6 border-b border-slate-800 bg-gradient-to-r ${modalThemeStyles.headerBg}`}>
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-start space-x-4">
               {/* Mission Patch / Agency Logo */}
@@ -224,22 +270,35 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
           {/* Modal Tab Navigation */}
           <div className="flex items-center space-x-2 overflow-x-auto mt-5 pt-3 border-t border-slate-800/80 scrollbar-none">
             <button
-              id="modal-tab-exploded"
+              id="modal-tab-purpose"
               onClick={() => {
                 soundEffects.playTelemetryPing();
-                setActiveTab('exploded');
+                setActiveTab('purpose');
               }}
               className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
-                activeTab === 'exploded'
-                  ? 'bg-cyan-500 text-black font-bold shadow-[0_0_15px_rgba(6,182,212,0.4)]'
-                  : 'text-cyan-400 hover:text-cyan-300 hover:bg-cyan-950/40 border border-cyan-500/30'
+                activeTab === 'purpose'
+                  ? modalThemeStyles.activeTab
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Rocket Anatomy (Inside Cutaway)</span>
-              <span className="px-1.5 py-0.2 rounded bg-black/40 text-[9px] font-bold text-cyan-300 border border-cyan-400/40">
-                INTERACTIVE
-              </span>
+              <Compass className="w-3.5 h-3.5" />
+              <span>Mission Purpose</span>
+            </button>
+
+            <button
+              id="modal-tab-vehicle"
+              onClick={() => {
+                soundEffects.playTelemetryPing();
+                setActiveTab('vehicle');
+              }}
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
+                activeTab === 'vehicle'
+                  ? modalThemeStyles.activeTab
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+              }`}
+            >
+              <Gauge className="w-3.5 h-3.5" />
+              <span>Rocket Specifications</span>
             </button>
 
             <button
@@ -250,7 +309,7 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
               }}
               className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
                 activeTab === 'imagery'
-                  ? 'bg-cyan-500 text-black font-bold'
+                  ? modalThemeStyles.activeTab
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
               }`}
             >
@@ -259,33 +318,22 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
             </button>
 
             <button
-              id="modal-tab-vehicle"
+              id="modal-tab-exploded"
               onClick={() => {
                 soundEffects.playTelemetryPing();
-                setActiveTab('vehicle');
+                setActiveTab('exploded');
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
-                activeTab === 'vehicle'
-                  ? 'bg-cyan-500 text-black font-bold'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
+                activeTab === 'exploded'
+                  ? modalThemeStyles.activeTab
+                  : `${modalThemeStyles.tagBadge} hover:bg-slate-900`
               }`}
             >
-              Rocket Specifications
-            </button>
-
-            <button
-              id="modal-tab-purpose"
-              onClick={() => {
-                soundEffects.playTelemetryPing();
-                setActiveTab('purpose');
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
-                activeTab === 'purpose'
-                  ? 'bg-cyan-500 text-black font-bold'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-              }`}
-            >
-              Mission Purpose
+              <Layers className="w-3.5 h-3.5" />
+              <span>Rocket Anatomy</span>
+              <span className="px-1.5 py-0.2 rounded bg-black/40 text-[9px] font-bold border border-current">
+                INTERACTIVE
+              </span>
             </button>
 
             <button
@@ -294,13 +342,14 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
                 soundEffects.playTelemetryPing();
                 setActiveTab('pad');
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
                 activeTab === 'pad'
-                  ? 'bg-cyan-500 text-black font-bold'
+                  ? modalThemeStyles.activeTab
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
               }`}
             >
-              Launch Complex & Pad
+              <MapPin className="w-3.5 h-3.5" />
+              <span>Launch Complex & Pad</span>
             </button>
 
             <button
@@ -311,7 +360,7 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
               }}
               className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
                 activeTab === 'notifications'
-                  ? 'bg-cyan-500 text-black font-bold'
+                  ? modalThemeStyles.activeTab
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
               }`}
             >
@@ -323,15 +372,6 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
 
         {/* Modal Scrollable Body */}
         <div className="p-5 sm:p-6 overflow-y-auto space-y-6 flex-1 text-sm">
-          {/* TAB 0: INTERACTIVE EXPLODED BLUEPRINT & CUTAWAY */}
-          {activeTab === 'exploded' && (
-            <RocketExplodedView launch={launch} />
-          )}
-
-          {/* TAB 0.5: HIGH RESOLUTION PHOTOGRAPHY & VEHICLE FEED */}
-          {activeTab === 'imagery' && (
-            <RocketImageViewer launch={launch} />
-          )}
           {/* TAB 1: MISSION PURPOSE & OBJECTIVES */}
           {activeTab === 'purpose' && (
             <div className="space-y-6">
@@ -562,7 +602,17 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
             </div>
           )}
 
-          {/* TAB 3: LAUNCH PAD & SPACEPORT */}
+          {/* TAB 3: HIGH RESOLUTION PHOTOGRAPHY & VEHICLE FEED */}
+          {activeTab === 'imagery' && (
+            <RocketImageViewer launch={launch} />
+          )}
+
+          {/* TAB 4: INTERACTIVE EXPLODED BLUEPRINT & CUTAWAY */}
+          {activeTab === 'exploded' && (
+            <RocketExplodedView launch={launch} />
+          )}
+
+          {/* TAB 5: LAUNCH COMPLEX & SPACEPORT */}
           {activeTab === 'pad' && (
             <div className="space-y-5">
               <div className="p-4 rounded-xl border border-slate-800 bg-[#090d16] space-y-3">

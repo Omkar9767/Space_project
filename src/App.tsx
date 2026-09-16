@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { LaunchItem, FilterAgency, FilterOrbit, FilterStatus, FloatingTrackerSettings, TimeDisplayMode, UserGeoLocation } from './types';
+import { LaunchItem, FilterAgency, FilterOrbit, FilterStatus, FloatingTrackerSettings, TimeDisplayMode, UserGeoLocation, ThemeSelectionMode, SiteThemeId, DailyThemeData } from './types';
 import { fetchSpaceLaunches } from './services/launchApi';
 import { notificationManager } from './services/notificationService';
 import { soundEffects } from './services/soundEffects';
 import { geoTimezoneManager } from './services/geoTimezoneService';
+import { resolveActiveThemeId, getDailyThemeData } from './services/themeService';
 import { Navbar } from './components/Navbar';
 import { HeroCountdown } from './components/HeroCountdown';
 import { FilterBar } from './components/FilterBar';
@@ -13,6 +14,7 @@ import { WorldPadMap } from './components/WorldPadMap';
 import { NotificationCenterModal } from './components/NotificationCenterModal';
 import { AmbientAscentBeacon } from './components/AmbientAscentBeacon';
 import { OngoingLaunchSelectorModal } from './components/OngoingLaunchSelectorModal';
+import { ThemeSelectorModal } from './components/ThemeSelectorModal';
 import { Radio, RefreshCw, AlertCircle, Sparkles } from 'lucide-react';
 
 export default function App() {
@@ -23,6 +25,33 @@ export default function App() {
   const [isLoadingInitial, setIsLoadingInitial] = useState<boolean>(true);
   const [apiError, setApiError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'manifest' | 'map'>('manifest');
+
+  // Theme & Layout Selection Mode (Default vs Auto-Daily vs Specific Space/Rocket/Telescope Themes)
+  const [themeMode, setThemeMode] = useState<ThemeSelectionMode>(() => {
+    try {
+      const saved = localStorage.getItem('orbital_tracker_theme_mode');
+      if (saved && ['default', 'daily_auto', 'deep_cosmos', 'rocket_tech', 'telescope_imagery'].includes(saved)) {
+        return saved as ThemeSelectionMode;
+      }
+    } catch (e) {
+      console.warn('Could not read theme mode from storage', e);
+    }
+    return 'default';
+  });
+
+  const [isThemeModalOpen, setIsThemeModalOpen] = useState<boolean>(false);
+
+  const handleSelectThemeMode = (mode: ThemeSelectionMode) => {
+    setThemeMode(mode);
+    try {
+      localStorage.setItem('orbital_tracker_theme_mode', mode);
+    } catch (e) {
+      console.warn('Could not save theme mode to storage', e);
+    }
+  };
+
+  const activeThemeId = useMemo(() => resolveActiveThemeId(themeMode), [themeMode]);
+  const dailyThemeData = useMemo(() => getDailyThemeData(activeThemeId), [activeThemeId]);
 
   // Dual Timings: UTC vs IP-detected User Country Location
   const [timeMode, setTimeMode] = useState<TimeDisplayMode>(() => geoTimezoneManager.getTimeMode());
@@ -289,7 +318,7 @@ export default function App() {
   }).length;
 
   return (
-    <div className="min-h-screen bg-[#05070c] text-slate-100 space-grid-bg selection:bg-cyan-500 selection:text-black">
+    <div className={`min-h-screen ${dailyThemeData.bgClass} text-slate-100 selection:bg-cyan-500 selection:text-black transition-colors duration-500`}>
       {/* Top Mission Control Header */}
       <Navbar
         activeTab={activeTab}
@@ -306,6 +335,10 @@ export default function App() {
         timeMode={timeMode}
         onTimeModeChange={handleTimeModeChange}
         userLocation={userLocation}
+        themeMode={themeMode}
+        onSelectThemeMode={handleSelectThemeMode}
+        onOpenThemeModal={() => setIsThemeModalOpen(true)}
+        activeThemeData={dailyThemeData}
       />
 
       {/* Main Container */}
@@ -384,7 +417,7 @@ export default function App() {
                         isFeatured={featuredLaunch?.id === launch.id}
                         timeMode={timeMode}
                         userLocation={userLocation}
-                        onToggleTimeMode={() => handleTimeModeChange(timeMode === 'utc' ? 'user' : 'utc')}
+                        themeData={dailyThemeData}
                       />
                     ))}
                   </div>
@@ -418,6 +451,7 @@ export default function App() {
               <WorldPadMap
                 launches={launches}
                 onSelectLaunch={handleSelectForModal}
+                themeData={dailyThemeData}
               />
             )}
           </>
@@ -433,6 +467,7 @@ export default function App() {
           timeMode={timeMode}
           onTimeModeChange={handleTimeModeChange}
           userLocation={userLocation}
+          themeData={dailyThemeData}
         />
       )}
 
@@ -463,8 +498,16 @@ export default function App() {
         onSelectTrackedMission={handleSelectTrackedMission}
       />
 
+      {/* Daily Rotating Themes & Layout Architecture Modal */}
+      <ThemeSelectorModal
+        isOpen={isThemeModalOpen}
+        onClose={() => setIsThemeModalOpen(false)}
+        currentMode={themeMode}
+        onSelectThemeMode={handleSelectThemeMode}
+      />
+
       {/* Aerospace Tactical Footer */}
-      <footer className="border-t border-cyan-950/60 bg-[#04060a] py-6 mt-12 text-xs font-mono-telemetry text-slate-500">
+      <footer className={`border-t ${dailyThemeData.containerBorder} bg-[#04060a] py-6 mt-12 text-xs font-mono-telemetry text-slate-500`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center space-x-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
@@ -482,7 +525,7 @@ export default function App() {
             <span>•</span>
             <button
               onClick={() => setIsNotificationModalOpen(true)}
-              className="text-cyan-400 hover:underline cursor-pointer"
+              className={`${dailyThemeData.accentColor} hover:underline cursor-pointer`}
             >
               PUSH ALERTS DAEMON
             </button>

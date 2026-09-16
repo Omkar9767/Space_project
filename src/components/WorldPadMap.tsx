@@ -29,13 +29,17 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { soundEffects } from '../services/soundEffects';
+import { DailyThemeData } from '../types';
 
 interface WorldPadMapProps {
   launches: LaunchItem[];
   onSelectLaunch: (launch: LaunchItem) => void;
+  themeData?: DailyThemeData;
 }
 
-export const WorldPadMap: React.FC<WorldPadMapProps> = ({ launches, onSelectLaunch }) => {
+export const WorldPadMap: React.FC<WorldPadMapProps> = ({ launches, onSelectLaunch, themeData }) => {
+  const activeThemeId = themeData?.id || 'default';
+  const themeAccentHex = themeData?.accentHex || '#06b6d4';
   const [selectedPadId, setSelectedPadId] = useState<string>('slc-40-ccafs');
   // Track which port has its on-map info card open (only shown when a specific port is clicked)
   const [clickedPadId, setClickedPadId] = useState<string | null>(null);
@@ -171,13 +175,60 @@ export const WorldPadMap: React.FC<WorldPadMapProps> = ({ launches, onSelectLaun
     }
   };
 
+  const mapFrameStyles = {
+    default: {
+      headerBorder: 'border-cyan-950/70',
+      border: 'border-cyan-500/30 shadow-[0_0_50px_rgba(6,182,212,0.08)]',
+      hudBorder: 'border-cyan-500/40',
+      hudText: 'text-cyan-300',
+      hudIcon: 'text-cyan-400',
+      tagText: 'text-cyan-400',
+      azimuthStop: '#06b6d4',
+    },
+    deep_cosmos: {
+      headerBorder: 'border-indigo-950/80',
+      border: 'border-indigo-500/40 shadow-[0_0_50px_rgba(129,140,248,0.15)]',
+      hudBorder: 'border-indigo-500/50',
+      hudText: 'text-indigo-300',
+      hudIcon: 'text-indigo-400',
+      tagText: 'text-indigo-400',
+      azimuthStop: '#818cf8',
+    },
+    rocket_tech: {
+      headerBorder: 'border-amber-950/80',
+      border: 'border-amber-500/40 shadow-[0_0_50px_rgba(245,158,11,0.15)]',
+      hudBorder: 'border-amber-500/50',
+      hudText: 'text-amber-300',
+      hudIcon: 'text-amber-400',
+      tagText: 'text-amber-400',
+      azimuthStop: '#f59e0b',
+    },
+    telescope_imagery: {
+      headerBorder: 'border-amber-950/80',
+      border: 'border-amber-400/40 shadow-[0_0_50px_rgba(251,191,36,0.15)]',
+      hudBorder: 'border-amber-400/50',
+      hudText: 'text-amber-300',
+      hudIcon: 'text-amber-400',
+      tagText: 'text-amber-300',
+      azimuthStop: '#fbbf24',
+    },
+  }[activeThemeId] || {
+    headerBorder: 'border-cyan-950/70',
+    border: 'border-cyan-500/30 shadow-[0_0_50px_rgba(6,182,212,0.08)]',
+    hudBorder: 'border-cyan-500/40',
+    hudText: 'text-cyan-300',
+    hudIcon: 'text-cyan-400',
+    tagText: 'text-cyan-400',
+    azimuthStop: '#06b6d4',
+  };
+
   return (
     <div className="space-y-6">
       {/* 1. Header telemetry & Radar Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 rounded-2xl border border-cyan-950/70 bg-[#060913] shadow-lg">
+      <div className={`flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 rounded-2xl border ${mapFrameStyles.headerBorder} bg-[#060913] shadow-lg`}>
         <div>
-          <div className="flex items-center space-x-2 text-cyan-400 text-xs font-mono-telemetry uppercase tracking-wider mb-1">
-            <Navigation className="w-4 h-4 text-cyan-400 animate-pulse" />
+          <div className={`flex items-center space-x-2 ${mapFrameStyles.tagText} text-xs font-mono-telemetry uppercase tracking-wider mb-1`}>
+            <Navigation className="w-4 h-4 animate-pulse" />
             <span>GEODETIC CARTOGRAPHY & RADAR NETWORK</span>
           </div>
           <h2 className="font-display-telemetry text-xl sm:text-2xl font-bold text-slate-100 flex items-center space-x-2.5">
@@ -190,10 +241,10 @@ export const WorldPadMap: React.FC<WorldPadMapProps> = ({ launches, onSelectLaun
 
         {/* Global Telemetry Counters */}
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono-telemetry">
-          <div className="flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-[#04060b] border border-cyan-900/50">
-            <Radio className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+          <div className="flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-[#04060b] border border-slate-800">
+            <Radio className={`w-3.5 h-3.5 ${mapFrameStyles.hudIcon} animate-pulse`} />
             <span className="text-slate-400">TRACKED:</span>
-            <span className="font-bold text-cyan-300">{GLOBAL_SPACEPORTS.length} SPACEPORTS</span>
+            <span className={`font-bold ${mapFrameStyles.hudText}`}>{GLOBAL_SPACEPORTS.length} SPACEPORTS</span>
           </div>
 
           <div className="flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-[#04060b] border border-emerald-900/50">
@@ -206,7 +257,7 @@ export const WorldPadMap: React.FC<WorldPadMapProps> = ({ launches, onSelectLaun
             onClick={() => setShowAzimuthCorridor(!showAzimuthCorridor)}
             className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-mono-telemetry transition-colors border ${
               showAzimuthCorridor
-                ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
+                ? `${mapFrameStyles.hudText} ${mapFrameStyles.hudBorder} bg-slate-900/80`
                 : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
             }`}
           >
@@ -220,13 +271,13 @@ export const WorldPadMap: React.FC<WorldPadMapProps> = ({ launches, onSelectLaun
       <div
         ref={mapContainerRef}
         onClick={handleMapBackgroundClick}
-        className="relative w-full aspect-[2/1] rounded-2xl border border-cyan-500/30 bg-[#02050b] overflow-hidden shadow-[0_0_50px_rgba(6,182,212,0.08)] select-none"
+        className={`relative w-full aspect-[2/1] rounded-2xl border ${mapFrameStyles.border} bg-[#02050b] overflow-hidden select-none`}
       >
         {/* Real-time Cursor Coordinates HUD (Top Right) */}
-        <div className="absolute top-3 right-3 z-30 flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-[#050914]/90 border border-cyan-500/40 backdrop-blur-md text-[11px] font-mono-telemetry text-slate-300 pointer-events-none shadow-md">
-          <Crosshair className="w-3.5 h-3.5 text-cyan-400 animate-spin" />
+        <div className={`absolute top-3 right-3 z-30 flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-[#050914]/90 border ${mapFrameStyles.hudBorder} backdrop-blur-md text-[11px] font-mono-telemetry text-slate-300 pointer-events-none shadow-md`}>
+          <Crosshair className={`w-3.5 h-3.5 ${mapFrameStyles.hudIcon} animate-spin`} />
           <span className="text-slate-400">COORDS:</span>
-          <span className="font-bold text-cyan-300">
+          <span className={`font-bold ${mapFrameStyles.hudText}`}>
             {hoveredCoords
               ? formatTelemetryGeo(hoveredCoords.lat, hoveredCoords.lon)
               : formatTelemetryGeo(selectedPad.latitude, selectedPad.longitude)}
@@ -235,7 +286,7 @@ export const WorldPadMap: React.FC<WorldPadMapProps> = ({ launches, onSelectLaun
 
         {/* Projection Reference Watermark & Legend (Top Left) */}
         <div className="absolute top-3 left-3 z-30 hidden sm:flex items-center space-x-2 px-2.5 py-1 rounded bg-[#04060c]/85 border border-slate-800 text-[10px] font-mono-telemetry text-slate-400 pointer-events-none">
-          <span className="text-cyan-400 font-bold">NATURAL EARTH WGS-84</span>
+          <span className={`${mapFrameStyles.tagText} font-bold`}>NATURAL EARTH WGS-84</span>
           <span>•</span>
           <span>PLATE CARRÉE EQUIRECTANGULAR</span>
         </div>
@@ -251,7 +302,7 @@ export const WorldPadMap: React.FC<WorldPadMapProps> = ({ launches, onSelectLaun
           <defs>
             {/* Azimuth launch corridor gradient */}
             <linearGradient id="azimuthGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.5" />
+              <stop offset="0%" stopColor={mapFrameStyles.azimuthStop} stopOpacity="0.5" />
               <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.05" />
             </linearGradient>
 
@@ -294,20 +345,20 @@ export const WorldPadMap: React.FC<WorldPadMapProps> = ({ launches, onSelectLaun
             />
           ))}
 
-          {/* Equator (0° Latitude) glowing cyan line with label */}
+          {/* Equator (0° Latitude) glowing line with label */}
           <line
             x1={0}
             y1={250}
             x2={1000}
             y2={250}
-            stroke="#06b6d4"
+            stroke={themeAccentHex}
             strokeWidth="1.2"
             opacity="0.65"
           />
           <text
             x={15}
             y={246}
-            fill="#06b6d4"
+            fill={themeAccentHex}
             fontSize="8"
             fontFamily="monospace"
             letterSpacing="1"

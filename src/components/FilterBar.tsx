@@ -1,6 +1,6 @@
 import React from 'react';
 import { Search, Filter, X } from 'lucide-react';
-import { FilterAgency, FilterOrbit, FilterStatus } from '../types';
+import { FilterAgency, FilterOrbit, FilterStatus, DailyThemeData } from '../types';
 import { soundEffects } from '../services/soundEffects';
 
 interface FilterBarProps {
@@ -14,6 +14,7 @@ interface FilterBarProps {
   setSelectedStatus: (status: FilterStatus) => void;
   totalCount: number;
   filteredCount: number;
+  themeData?: DailyThemeData;
 }
 
 const agencies: FilterAgency[] = [
@@ -51,7 +52,47 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   setSelectedStatus,
   totalCount,
   filteredCount,
+  themeData,
 }) => {
+  const activeThemeId = themeData?.id || 'default';
+
+  const themeFilterStyles = {
+    default: {
+      containerBorder: 'border-slate-800 bg-[#080c14]',
+      inputFocus: 'focus:border-cyan-500',
+      activeChip: 'bg-cyan-500 text-black font-semibold shadow-[0_0_10px_rgba(6,182,212,0.3)]',
+      accentText: 'text-cyan-400',
+      orbitIcon: 'text-cyan-400',
+    },
+    deep_cosmos: {
+      containerBorder: 'border-indigo-950/80 bg-[#070514]/90 shadow-[0_0_25px_rgba(129,140,248,0.06)]',
+      inputFocus: 'focus:border-indigo-400',
+      activeChip: 'bg-indigo-600 text-white font-semibold shadow-[0_0_12px_rgba(129,140,248,0.4)]',
+      accentText: 'text-indigo-400',
+      orbitIcon: 'text-indigo-400',
+    },
+    rocket_tech: {
+      containerBorder: 'border-amber-950/80 bg-[#080b12]/95 shadow-[0_0_25px_rgba(245,158,11,0.06)]',
+      inputFocus: 'focus:border-amber-400',
+      activeChip: 'bg-amber-500 text-black font-bold shadow-[0_0_12px_rgba(245,158,11,0.4)]',
+      accentText: 'text-amber-400',
+      orbitIcon: 'text-amber-400',
+    },
+    telescope_imagery: {
+      containerBorder: 'border-amber-950/80 bg-[#09050e]/95 shadow-[0_0_25px_rgba(251,191,36,0.06)]',
+      inputFocus: 'focus:border-amber-300',
+      activeChip: 'bg-gradient-to-r from-amber-400 to-rose-500 text-black font-bold shadow-[0_0_12px_rgba(251,191,36,0.4)]',
+      accentText: 'text-amber-300',
+      orbitIcon: 'text-amber-300',
+    },
+  }[activeThemeId] || {
+    containerBorder: 'border-slate-800 bg-[#080c14]',
+    inputFocus: 'focus:border-cyan-500',
+    activeChip: 'bg-cyan-500 text-black font-semibold',
+    accentText: 'text-cyan-400',
+    orbitIcon: 'text-cyan-400',
+  };
+
   const handleAgencyClick = (agency: FilterAgency) => {
     soundEffects.playTelemetryPing();
     setSelectedAgency(agency);
@@ -77,7 +118,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
     selectedStatus !== 'GO';
 
   return (
-    <div className="space-y-3 bg-[#080c14] border border-slate-800 rounded-xl p-4 shadow-sm">
+    <div className={`space-y-3 rounded-2xl p-4 shadow-sm border ${themeFilterStyles.containerBorder}`}>
       {/* Top row: Search input + Orbit & Status Dropdowns */}
       <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
         <div className="relative flex-1">
@@ -88,7 +129,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search rocket, mission, payload, spaceport..."
-            className="w-full pl-9 pr-8 py-2 bg-[#04060a] border border-slate-800 rounded-lg text-xs font-mono-telemetry text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
+            className={`w-full pl-9 pr-8 py-2 bg-[#04060a] border border-slate-800 rounded-lg text-xs font-mono-telemetry text-slate-100 placeholder-slate-500 focus:outline-none ${themeFilterStyles.inputFocus} transition-colors`}
           />
           {searchQuery && (
             <button
@@ -103,7 +144,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
         <div className="flex items-center space-x-2">
           {/* Target Orbit Filter */}
           <div className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-[#04060a]">
-            <Filter className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <Filter className={`w-3.5 h-3.5 ${themeFilterStyles.orbitIcon} shrink-0`} />
             <span className="text-[11px] font-mono-telemetry text-slate-400">ORBIT:</span>
             <select
               id="orbit-filter-select"
@@ -163,9 +204,9 @@ export const FilterBar: React.FC<FilterBarProps> = ({
               key={agency}
               id={`filter-agency-${agency.toLowerCase().replace(/\s+/g, '-')}`}
               onClick={() => handleAgencyClick(agency)}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-mono-telemetry uppercase whitespace-nowrap transition-all ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-mono-telemetry uppercase whitespace-nowrap transition-all ${
                 isSelected
-                  ? 'bg-cyan-500 text-black font-semibold shadow-[0_0_10px_rgba(6,182,212,0.3)]'
+                  ? themeFilterStyles.activeChip
                   : 'bg-[#04060a] border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
               }`}
             >
@@ -178,7 +219,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
       {/* Counter summary */}
       <div className="flex items-center justify-between text-[11px] font-mono-telemetry text-slate-500 pt-1 border-t border-slate-900">
         <span>
-          SHOWING <strong className="text-cyan-400">{filteredCount}</strong> OF {totalCount} ORBITAL MISSIONS
+          SHOWING <strong className={themeFilterStyles.accentText}>{filteredCount}</strong> OF {totalCount} ORBITAL MISSIONS
         </span>
         {hasActiveFilters && (
           <span className="text-amber-400">ACTIVE FILTERS APPLIED</span>

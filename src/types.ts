@@ -177,3 +177,28 @@ export interface UserGeoLocation {
   detectedAt?: string;
 }
 
+export type SiteThemeId = 'default' | 'deep_cosmos' | 'rocket_tech' | 'telescope_imagery';
+export type ThemeSelectionMode = 'default' | 'daily_auto' | 'deep_cosmos' | 'rocket_tech' | 'telescope_imagery';
+
+export interface DailyThemeData {
+  id: SiteThemeId;
+  name: string;
+  tagline: string;
+  category: 'default' | 'space' | 'rocket_tech' | 'telescope';
+  accentHex: string;
+  secondaryHex: string;
+  bgClass: string;
+  accentTextClass: string;
+  accentBorderClass: string;
+  accentBadgeClass: string;
+  accentButtonClass: string;
+  accentGlowClass: string;
+  layoutTitle: string;
+  layoutDescription: string;
+  todayFeatureTitle: string;
+  todayFeatureSubtitle: string;
+  todayFeatureDescription: string;
+  todayMetrics: { label: string; value: string; unit?: string }[];
+  todayTags: string[];
+}
+

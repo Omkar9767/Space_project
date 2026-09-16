@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Volume2, VolumeX, Bell, RefreshCw, Radio, Globe, Rocket, Settings, X, Check } from 'lucide-react';
-import { TimeDisplayMode, UserGeoLocation } from '../types';
+import { Volume2, VolumeX, Bell, RefreshCw, Radio, Globe, Rocket, Settings, X, Check, Palette, Sparkles, Wrench, Eye, RotateCw } from 'lucide-react';
+import { TimeDisplayMode, UserGeoLocation, ThemeSelectionMode, DailyThemeData } from '../types';
 import { soundEffects } from '../services/soundEffects';
 import { notificationManager } from '../services/notificationService';
 import { DualClockModule } from './DualClockModule';
@@ -20,6 +20,10 @@ interface NavbarProps {
   timeMode: TimeDisplayMode;
   onTimeModeChange: (mode: TimeDisplayMode) => void;
   userLocation: UserGeoLocation;
+  themeMode: ThemeSelectionMode;
+  onSelectThemeMode: (mode: ThemeSelectionMode) => void;
+  onOpenThemeModal: () => void;
+  activeThemeData: DailyThemeData;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -37,6 +41,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   timeMode,
   onTimeModeChange,
   userLocation,
+  themeMode,
+  onSelectThemeMode,
+  onOpenThemeModal,
+  activeThemeData,
 }) => {
   const [isMuted, setIsMuted] = useState<boolean>(soundEffects.isMuted);
   const [unreadAlerts, setUnreadAlerts] = useState<number>(notificationManager.getUnreadAlertCount());
@@ -171,7 +179,23 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </button>
 
-            {/* System Settings & Telemetry Controls Dropdown (Consolidated Alerts, Audio, Rocket Controls) */}
+            {/* Quick Themes & Layout Button */}
+            <button
+              id="header-theme-btn"
+              onClick={() => {
+                soundEffects.playTelemetryPing();
+                onOpenThemeModal();
+              }}
+              title="Themes & Layouts: Switch layout style or toggle daily auto-updates"
+              className="relative p-2 rounded-md border border-slate-800 bg-[#090d16] text-slate-300 hover:border-slate-700 hover:text-white transition-all text-xs font-mono-telemetry"
+            >
+              <Palette className="w-4 h-4 text-slate-300 hover:text-cyan-400 transition-colors" />
+              {themeMode === 'daily_auto' && (
+                <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#05070c] animate-pulse" />
+              )}
+            </button>
+
+            {/* System Settings & Telemetry Controls Dropdown (Consolidated Alerts, Audio, Rocket Controls, Themes) */}
             <div className="relative" ref={settingsRef}>
               <button
                 id="header-settings-btn"
@@ -359,6 +383,140 @@ export const Navbar: React.FC<NavbarProps> = ({
                             {beaconEnabled ? 'ON' : 'OFF'}
                           </button>
                         </div>
+                      </div>
+                    </div>
+
+                    {/* 4. Themes & Layouts Option */}
+                    <div className="p-2.5 rounded-lg border border-slate-800/90 bg-[#050810] hover:border-slate-700 transition-colors space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div
+                          className="flex items-center space-x-2.5 cursor-pointer"
+                          onClick={() => {
+                            soundEffects.playTelemetryPing();
+                            setIsSettingsOpen(false);
+                            onOpenThemeModal();
+                          }}
+                        >
+                          <div
+                            className={`p-2 rounded-md border ${
+                              themeMode === 'daily_auto'
+                                ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.3)]'
+                                : activeThemeData.id === 'deep_cosmos'
+                                ? 'bg-indigo-950/60 border-indigo-500/40 text-indigo-400'
+                                : activeThemeData.id === 'rocket_tech'
+                                ? 'bg-amber-950/60 border-amber-500/40 text-amber-400'
+                                : activeThemeData.id === 'telescope_imagery'
+                                ? 'bg-amber-950/60 border-amber-400/40 text-amber-300'
+                                : 'bg-cyan-950/60 border-cyan-500/30 text-cyan-400'
+                            }`}
+                          >
+                            <Palette className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="text-xs font-mono-telemetry font-semibold text-slate-200 flex items-center space-x-1.5">
+                              <span>Theme & Layout</span>
+                              {themeMode === 'daily_auto' && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded border text-emerald-400 bg-emerald-950/80 border-emerald-500/40">
+                                  DAILY AUTO
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] font-mono-telemetry text-slate-400 truncate max-w-[140px]">
+                              {themeMode === 'daily_auto' ? `Auto: ${activeThemeData.name}` : activeThemeData.name}
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          id="settings-open-themes-btn"
+                          onClick={() => {
+                            soundEffects.playTelemetryPing();
+                            setIsSettingsOpen(false);
+                            onOpenThemeModal();
+                          }}
+                          className="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 hover:border-slate-500 text-slate-200 text-xs font-mono-telemetry font-bold uppercase transition-colors"
+                        >
+                          THEMES
+                        </button>
+                      </div>
+
+                      {/* Quick Theme Selector Pills */}
+                      <div className="grid grid-cols-3 gap-1 pt-1 border-t border-slate-800/60 text-[10px] font-mono-telemetry">
+                        <button
+                          onClick={() => {
+                            soundEffects.playTelemetryPing();
+                            onSelectThemeMode('default');
+                          }}
+                          className={`py-1 px-1.5 rounded text-center transition-all truncate ${
+                            themeMode === 'default'
+                              ? 'bg-cyan-500 text-black font-bold'
+                              : 'bg-slate-900/90 text-slate-400 hover:text-white border border-slate-800'
+                          }`}
+                          title="Default Mission Control HUD"
+                        >
+                          Default
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            soundEffects.playTelemetryPing();
+                            onSelectThemeMode('daily_auto');
+                          }}
+                          className={`py-1 px-1.5 rounded text-center transition-all truncate flex items-center justify-center space-x-0.5 ${
+                            themeMode === 'daily_auto'
+                              ? 'bg-emerald-500 text-black font-bold'
+                              : 'bg-slate-900/90 text-slate-400 hover:text-white border border-slate-800'
+                          }`}
+                          title="Daily Automated Cycle (Updates everyday on its own)"
+                        >
+                          <RotateCw className="w-2.5 h-2.5 shrink-0" />
+                          <span>Auto-Daily</span>
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            soundEffects.playTelemetryPing();
+                            onSelectThemeMode('deep_cosmos');
+                          }}
+                          className={`py-1 px-1.5 rounded text-center transition-all truncate ${
+                            themeMode === 'deep_cosmos'
+                              ? 'bg-indigo-600 text-white font-bold'
+                              : 'bg-slate-900/90 text-slate-400 hover:text-white border border-slate-800'
+                          }`}
+                          title="Deep Cosmos & Nebula Layout"
+                        >
+                          Cosmos
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            soundEffects.playTelemetryPing();
+                            onSelectThemeMode('rocket_tech');
+                          }}
+                          className={`py-1 px-1.5 rounded text-center transition-all truncate ${
+                            themeMode === 'rocket_tech'
+                              ? 'bg-amber-500 text-black font-bold'
+                              : 'bg-slate-900/90 text-slate-400 hover:text-white border border-slate-800'
+                          }`}
+                          title="Propulsion Blueprint & CAD Layout"
+                        >
+                          Rocket CAD
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            soundEffects.playTelemetryPing();
+                            onSelectThemeMode('telescope_imagery');
+                          }}
+                          className={`py-1 px-1.5 rounded text-center transition-all truncate col-span-2 ${
+                            themeMode === 'telescope_imagery'
+                              ? 'bg-amber-400 text-black font-bold'
+                              : 'bg-slate-900/90 text-slate-400 hover:text-white border border-slate-800'
+                          }`}
+                          title="JWST & Hubble Deep Field Observatory Layout"
+                        >
+                          Deep Field Observatory
+                        </button>
                       </div>
                     </div>
                   </div>

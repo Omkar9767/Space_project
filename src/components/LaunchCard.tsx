@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { LaunchItem, TimeDisplayMode, UserGeoLocation } from '../types';
-import { Bell, BellRing, MapPin, Gauge, ChevronRight, CheckCircle2, ShieldAlert, Calendar, Clock, Layers, Globe } from 'lucide-react';
+import { LaunchItem, TimeDisplayMode, UserGeoLocation, DailyThemeData } from '../types';
+import { Bell, BellRing, MapPin, Gauge, ChevronRight, CheckCircle2, ShieldAlert, Calendar, Clock, Layers, Globe, Rocket, Camera, Cpu, Target } from 'lucide-react';
 import { notificationManager } from '../services/notificationService';
 import { getRocketVisualDossier } from '../data/rocketVisuals';
 import { formatLaunchTimes } from '../services/geoTimezoneService';
@@ -13,7 +13,7 @@ interface LaunchCardProps {
   isFeatured: boolean;
   timeMode?: TimeDisplayMode;
   userLocation?: UserGeoLocation;
-  onToggleTimeMode?: () => void;
+  themeData?: DailyThemeData;
 }
 
 export const LaunchCard: React.FC<LaunchCardProps> = ({
@@ -23,14 +23,143 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
   isFeatured,
   timeMode = 'user',
   userLocation,
-  onToggleTimeMode,
+  themeData,
 }) => {
   const [countdownText, setCountdownText] = useState<string>('');
   const [isPast, setIsPast] = useState<boolean>(false);
   const [isSubscribed, setIsSubscribed] = useState<boolean>(false);
 
+  const activeThemeId = themeData?.id || 'default';
+
   const dossier = getRocketVisualDossier(launch.rocket.name, launch.agency.name);
   const cardImageUrl = launch.imageUrl || dossier.primaryImageUrl;
+
+  const themeStyles = {
+    default: {
+      cardBase: 'bg-[#060b17] hover:border-cyan-400/80 hover:bg-[#091224] hover:shadow-[0_0_30px_rgba(6,182,212,0.22)]',
+      cardBorder: 'border-cyan-500/30',
+      cardFeatured: 'border-cyan-400 ring-2 ring-cyan-500/50 shadow-[0_0_35px_rgba(6,182,212,0.3)]',
+      topAccent: 'from-cyan-500 via-blue-500/40 to-transparent',
+      agencyText: 'text-cyan-400',
+      agencyBadge: 'bg-cyan-950/50 border-cyan-500/30',
+      badgeBorder: 'border-cyan-500/40 text-cyan-300 bg-cyan-950/60',
+      rocketImgOverlay: 'from-[#060b17]',
+      titleHover: 'group-hover:text-cyan-300',
+      accentIcon: 'text-cyan-400',
+      sectionTag: 'text-cyan-400',
+      specBox: 'bg-[#040813] border-cyan-900/40',
+      anatomyChip: 'bg-cyan-950/50 border-cyan-800/50 text-cyan-200',
+      orbitBadge: 'bg-cyan-950/30 border-cyan-800/40 text-slate-200',
+      orbitText: 'text-cyan-400',
+      timeBox: 'bg-[#040813] border-cyan-900/40',
+      timePill: 'text-cyan-300 border-cyan-500/30 bg-cyan-950/40',
+      tickerText: 'text-cyan-300 glow-cyan',
+      ctaText: 'text-cyan-400 group-hover:text-cyan-300',
+      trackBtn: 'text-slate-400 hover:text-cyan-300 hover:bg-cyan-950/50 hover:border-cyan-500/40',
+      alertBtnActive: 'border-emerald-500/50 bg-emerald-950/40 text-emerald-300',
+      alertBtnInactive: 'border-cyan-900/50 bg-[#040813] text-slate-400 hover:text-cyan-300 hover:border-cyan-500/50',
+      divider: 'border-cyan-950/70',
+    },
+    deep_cosmos: {
+      cardBase: 'bg-[#0c0822] hover:border-indigo-400/80 hover:bg-[#130d34] hover:shadow-[0_0_35px_rgba(129,140,248,0.3)]',
+      cardBorder: 'border-indigo-500/40',
+      cardFeatured: 'border-indigo-400 ring-2 ring-indigo-500/50 shadow-[0_0_40px_rgba(129,140,248,0.4)]',
+      topAccent: 'from-indigo-500 via-purple-500/50 to-transparent',
+      agencyText: 'text-indigo-400',
+      agencyBadge: 'bg-indigo-950/60 border-indigo-500/40',
+      badgeBorder: 'border-indigo-500/50 text-indigo-200 bg-indigo-950/70',
+      rocketImgOverlay: 'from-[#0c0822]',
+      titleHover: 'group-hover:text-indigo-300',
+      accentIcon: 'text-indigo-400',
+      sectionTag: 'text-indigo-400',
+      specBox: 'bg-[#070417] border-indigo-900/50',
+      anatomyChip: 'bg-indigo-950/60 border-indigo-800/50 text-indigo-200',
+      orbitBadge: 'bg-indigo-950/40 border-indigo-800/50 text-indigo-100',
+      orbitText: 'text-indigo-400',
+      timeBox: 'bg-[#070417] border-indigo-900/50',
+      timePill: 'text-indigo-300 border-indigo-500/40 bg-indigo-950/60',
+      tickerText: 'text-indigo-300 glow-indigo',
+      ctaText: 'text-indigo-400 group-hover:text-indigo-300',
+      trackBtn: 'text-slate-400 hover:text-indigo-300 hover:bg-indigo-950/50 hover:border-indigo-500/40',
+      alertBtnActive: 'border-emerald-500/50 bg-emerald-950/40 text-emerald-300',
+      alertBtnInactive: 'border-indigo-900/50 bg-[#070417] text-slate-400 hover:text-indigo-300 hover:border-indigo-500/50',
+      divider: 'border-indigo-950/80',
+    },
+    rocket_tech: {
+      cardBase: 'bg-[#130f0a] hover:border-amber-400/80 hover:bg-[#1e170e] hover:shadow-[0_0_35px_rgba(245,158,11,0.3)]',
+      cardBorder: 'border-amber-500/40',
+      cardFeatured: 'border-amber-400 ring-2 ring-amber-500/50 shadow-[0_0_40px_rgba(245,158,11,0.4)]',
+      topAccent: 'from-amber-500 via-orange-500/50 to-transparent',
+      agencyText: 'text-amber-400',
+      agencyBadge: 'bg-amber-950/60 border-amber-500/40',
+      badgeBorder: 'border-amber-500/50 text-amber-200 bg-amber-950/70',
+      rocketImgOverlay: 'from-[#130f0a]',
+      titleHover: 'group-hover:text-amber-300',
+      accentIcon: 'text-amber-400',
+      sectionTag: 'text-amber-400',
+      specBox: 'bg-[#0b0805] border-amber-900/50',
+      anatomyChip: 'bg-amber-950/60 border-amber-800/50 text-amber-200',
+      orbitBadge: 'bg-amber-950/40 border-amber-800/50 text-amber-100',
+      orbitText: 'text-amber-400',
+      timeBox: 'bg-[#0b0805] border-amber-900/50',
+      timePill: 'text-amber-300 border-amber-500/40 bg-amber-950/60',
+      tickerText: 'text-amber-300 glow-amber',
+      ctaText: 'text-amber-400 group-hover:text-amber-300',
+      trackBtn: 'text-slate-400 hover:text-amber-300 hover:bg-amber-950/50 hover:border-amber-500/40',
+      alertBtnActive: 'border-emerald-500/50 bg-emerald-950/40 text-emerald-300',
+      alertBtnInactive: 'border-amber-900/50 bg-[#0b0805] text-slate-400 hover:text-amber-300 hover:border-amber-500/50',
+      divider: 'border-amber-950/80',
+    },
+    telescope_imagery: {
+      cardBase: 'bg-[#140616] hover:border-amber-300/90 hover:bg-[#200924] hover:shadow-[0_0_35px_rgba(251,191,36,0.3)]',
+      cardBorder: 'border-amber-400/40',
+      cardFeatured: 'border-amber-300 ring-2 ring-amber-400/50 shadow-[0_0_40px_rgba(251,191,36,0.4)]',
+      topAccent: 'from-amber-400 via-rose-500/50 to-transparent',
+      agencyText: 'text-amber-300',
+      agencyBadge: 'bg-amber-950/60 border-amber-400/40',
+      badgeBorder: 'border-amber-400/50 text-amber-200 bg-amber-950/70',
+      rocketImgOverlay: 'from-[#140616]',
+      titleHover: 'group-hover:text-amber-200',
+      accentIcon: 'text-amber-300',
+      sectionTag: 'text-amber-300',
+      specBox: 'bg-[#0b030c] border-amber-900/50',
+      anatomyChip: 'bg-amber-950/60 border-amber-800/50 text-amber-200',
+      orbitBadge: 'bg-amber-950/40 border-amber-800/50 text-amber-100',
+      orbitText: 'text-amber-300',
+      timeBox: 'bg-[#0b030c] border-amber-900/50',
+      timePill: 'text-amber-200 border-amber-400/40 bg-amber-950/60',
+      tickerText: 'text-amber-200 glow-amber',
+      ctaText: 'text-amber-300 group-hover:text-amber-200',
+      trackBtn: 'text-slate-400 hover:text-amber-200 hover:bg-amber-950/50 hover:border-amber-400/40',
+      alertBtnActive: 'border-emerald-500/50 bg-emerald-950/40 text-emerald-300',
+      alertBtnInactive: 'border-amber-900/50 bg-[#0b030c] text-slate-400 hover:text-amber-200 hover:border-amber-400/50',
+      divider: 'border-amber-950/80',
+    },
+  }[activeThemeId] || {
+    cardBase: 'bg-[#060b17] hover:border-cyan-400/80 hover:bg-[#091224]',
+    cardBorder: 'border-cyan-500/30',
+    cardFeatured: 'border-cyan-400 ring-2 ring-cyan-500/50',
+    topAccent: 'from-cyan-500 via-blue-500/40 to-transparent',
+    agencyText: 'text-cyan-400',
+    agencyBadge: 'bg-cyan-950/50 border-cyan-500/30',
+    badgeBorder: 'border-cyan-500/40 text-cyan-300 bg-cyan-950/60',
+    rocketImgOverlay: 'from-[#060b17]',
+    titleHover: 'group-hover:text-cyan-300',
+    accentIcon: 'text-cyan-400',
+    sectionTag: 'text-cyan-400',
+    specBox: 'bg-[#040813] border-cyan-900/40',
+    anatomyChip: 'bg-cyan-950/50 border-cyan-800/50 text-cyan-200',
+    orbitBadge: 'bg-cyan-950/30 border-cyan-800/40 text-slate-200',
+    orbitText: 'text-cyan-400',
+    timeBox: 'bg-[#040813] border-cyan-900/40',
+    timePill: 'text-cyan-300 border-cyan-500/30 bg-cyan-950/40',
+    tickerText: 'text-cyan-300 glow-cyan',
+    ctaText: 'text-cyan-400 group-hover:text-cyan-300',
+    trackBtn: 'text-slate-400 hover:text-cyan-300 hover:bg-cyan-950/50 hover:border-cyan-500/40',
+    alertBtnActive: 'border-emerald-500/50 bg-emerald-950/40 text-emerald-300',
+    alertBtnInactive: 'border-cyan-900/50 bg-[#040813] text-slate-400 hover:text-cyan-300 hover:border-cyan-500/50',
+    divider: 'border-cyan-950/70',
+  };
 
   // Format launch target Date & Time using active timeMode and detected user location
   const loc = userLocation || {
@@ -86,6 +215,7 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
 
   const handleToggleSub = (e: React.MouseEvent) => {
     e.stopPropagation();
+    soundEffects.playTelemetryPing();
     const state = notificationManager.toggleSubscription(launch);
     setIsSubscribed(state);
   };
@@ -102,18 +232,21 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
   return (
     <div
       onClick={() => onSelectLaunch(launch)}
-      className={`group relative flex flex-col justify-between rounded-xl border bg-[#060a12] p-5 cursor-pointer transition-all duration-200 hover:border-cyan-500/50 hover:bg-[#080e1a] hover:shadow-[0_0_25px_rgba(6,182,212,0.12)] ${
-        isFeatured ? 'border-cyan-500/50 ring-1 ring-cyan-500/30' : 'border-slate-800'
+      className={`group relative flex flex-col justify-between rounded-xl border p-5 cursor-pointer transition-all duration-300 overflow-hidden ${themeStyles.cardBase} ${
+        isFeatured ? themeStyles.cardFeatured : themeStyles.cardBorder
       }`}
     >
+      {/* Top Ambient Glow Edge Bar */}
+      <div className={`h-[3px] w-full bg-gradient-to-r ${themeStyles.topAccent} absolute top-0 left-0 rounded-t-xl opacity-90`} />
+
       <div>
         {/* Top Header: Agency & Status Badge & Quick Sub */}
         <div className="flex items-center justify-between gap-2 mb-3">
           <div className="flex items-center space-x-2">
-            <span className="flex items-center justify-center w-6 h-6 rounded bg-slate-900 border border-slate-700 text-xs">
+            <span className={`flex items-center justify-center w-6 h-6 rounded border text-xs ${themeStyles.agencyBadge}`}>
               {launch.agency.logoBadge || '🚀'}
             </span>
-            <span className="text-xs font-mono-telemetry font-semibold text-cyan-400 uppercase tracking-wider">
+            <span className={`text-xs font-mono-telemetry font-semibold ${themeStyles.agencyText} uppercase tracking-wider`}>
               {launch.agency.name}
             </span>
             <span className="text-[10px] font-mono-telemetry text-slate-500">
@@ -135,7 +268,7 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
               className={`p-1.5 rounded border transition-colors ${
                 isSubscribed
                   ? 'border-emerald-500/50 bg-emerald-950/40 text-emerald-400'
-                  : 'border-slate-800 bg-[#090d16] text-slate-500 hover:text-cyan-400 hover:border-slate-700'
+                  : `border-slate-800/80 bg-[#090d16] text-slate-500 ${themeStyles.subHover}`
               }`}
             >
               {isSubscribed ? <BellRing className="w-3.5 h-3.5 animate-pulse" /> : <Bell className="w-3.5 h-3.5" />}
@@ -151,9 +284,9 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out opacity-85 group-hover:opacity-100"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#060a12] via-transparent to-transparent pointer-events-none" />
-          <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 backdrop-blur-sm border border-cyan-500/40 text-[10px] font-mono-telemetry text-cyan-300 flex items-center space-x-1">
-            <Layers className="w-3 h-3 text-cyan-400" />
+          <div className={`absolute inset-0 bg-gradient-to-t ${themeStyles.rocketImgOverlay} via-transparent to-transparent pointer-events-none`} />
+          <div className={`absolute top-2 left-2 px-2 py-0.5 rounded backdrop-blur-sm border ${themeStyles.badgeBorder} text-[10px] font-mono-telemetry flex items-center space-x-1`}>
+            <Layers className={`w-3 h-3 ${themeStyles.accentIcon}`} />
             <span>EXPLODED VIEW AVAILABLE</span>
           </div>
           <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/75 backdrop-blur-sm border border-slate-700 text-[10px] font-mono-telemetry text-slate-300">
@@ -167,7 +300,7 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
             <div className="text-xs font-mono-telemetry text-slate-400 mb-0.5">
               {launch.rocket.name} • <span className="text-slate-500">{launch.rocket.variant}</span>
             </div>
-            <h3 className="font-display-telemetry text-lg font-bold text-slate-100 group-hover:text-cyan-300 transition-colors line-clamp-1">
+            <h3 className={`font-display-telemetry text-lg font-bold text-slate-100 ${themeStyles.titleHover} transition-colors line-clamp-1`}>
               {launch.name}
             </h3>
           </div>
@@ -189,55 +322,34 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
         </p>
 
         {/* Date & Time, Location and Orbit Metadata */}
-        <div className="space-y-2 text-xs font-mono-telemetry text-slate-400 mb-4 pt-2.5 border-t border-slate-900">
-          {/* Target Launch Date & Time with Dual Mode Indication */}
-          <div
-            onClick={(e) => {
-              if (onToggleTimeMode) {
-                e.stopPropagation();
-                soundEffects.playTelemetryPing();
-                onToggleTimeMode();
-              }
-            }}
-            title={`Active display mode: ${timeMode === 'utc' ? 'UTC Zulu Time' : `${loc.country} Local Time`}. Click to toggle.`}
-            className={`p-2 rounded-lg border text-slate-200 transition-colors ${
-              onToggleTimeMode ? 'cursor-pointer hover:border-cyan-500/50' : ''
-            } ${
-              timeMode === 'user'
-                ? 'bg-[#050b18] border-cyan-900/60'
-                : 'bg-[#040711] border-slate-800'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-1.5">
-                <Calendar className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                <span className="font-semibold text-slate-100">{formattedTimes.primaryDate}</span>
+        <div className={`space-y-2 text-xs font-mono-telemetry text-slate-400 mb-4 pt-2.5 border-t ${themeStyles.divider}`}>
+          {/* Target Launch Date & Time - Synchronized with top clock selection */}
+          <div className={`p-2 rounded-lg border text-slate-200 ${themeStyles.timeBox}`}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center space-x-1.5 min-w-0">
+                <Calendar className={`w-3.5 h-3.5 ${themeStyles.accentIcon} shrink-0`} />
+                <span className="font-semibold text-slate-100 truncate">{formattedTimes.primaryDate}</span>
               </div>
-              <div className="flex items-center space-x-1.5 text-cyan-300">
-                <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                <span className="font-semibold">{formattedTimes.primaryTime}</span>
+              <div className="flex items-center space-x-1.5 shrink-0">
+                <div className={`flex items-center space-x-1 ${themeStyles.ctaText}`}>
+                  <Clock className={`w-3.5 h-3.5 ${themeStyles.accentIcon} shrink-0`} />
+                  <span className="font-semibold">{formattedTimes.primaryTime}</span>
+                </div>
+                <span className={`px-1.5 py-0.2 rounded border text-[9px] font-bold ${themeStyles.timePill} uppercase`}>
+                  {timeMode === 'utc' ? '🌐 UTC' : `${loc.flagEmoji || '📍'} LOCAL`}
+                </span>
               </div>
-            </div>
-
-            {/* Secondary Time & Active Mode Pill */}
-            <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1 pt-1 border-t border-slate-800/60">
-              <span className="truncate">
-                {timeMode === 'user' ? 'UTC:' : `${loc.countryCode || 'Local'}:`} {formattedTimes.secondaryDate}, {formattedTimes.secondaryTime}
-              </span>
-              <span className="px-1.5 py-0.2 rounded bg-black/50 border border-slate-700 text-[9px] font-bold text-cyan-400 uppercase shrink-0 ml-1">
-                {timeMode === 'user' ? `${loc.flagEmoji || '📍'} MY TIME` : '🌐 UTC'}
-              </span>
             </div>
           </div>
 
           <div className="flex items-center space-x-1.5">
-            <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <MapPin className={`w-3.5 h-3.5 ${themeStyles.accentIcon} shrink-0`} />
             <span className="truncate">{launch.pad.name}, {launch.pad.locationName}</span>
           </div>
           <div className="flex items-center space-x-2 text-[11px]">
             <span className="text-slate-500 shrink-0">TARGET ORBIT:</span>
-            <span className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-200 border border-slate-800 font-semibold truncate">
-              {launch.mission.orbit.name} <span className="text-cyan-400">({launch.mission.orbit.abbrev})</span>
+            <span className={`px-1.5 py-0.5 rounded border font-semibold truncate ${themeStyles.orbitBadge}`}>
+              {launch.mission.orbit.name} <span className={themeStyles.orbitText}>({launch.mission.orbit.abbrev})</span>
             </span>
           </div>
           {launch.probability !== undefined && launch.probability !== null && (
@@ -250,12 +362,12 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
       </div>
 
       {/* Card Footer: Live Countdown Ticker & Action Button */}
-      <div className="pt-3 border-t border-slate-900/90 flex items-center justify-between">
+      <div className={`pt-3 border-t ${themeStyles.divider} flex items-center justify-between`}>
         <div>
           <div className="text-[9px] font-mono-telemetry uppercase text-slate-500">
             {isPast ? 'MISSION ELAPSED' : 'COUNTDOWN'}
           </div>
-          <div className="text-sm font-mono-telemetry font-bold text-cyan-400 glow-cyan">
+          <div className={`text-sm font-mono-telemetry font-bold ${themeStyles.tickerText}`}>
             {countdownText || 'T- 00:00:00'}
           </div>
         </div>
@@ -265,15 +377,17 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
             <button
               onClick={(e) => {
                 e.stopPropagation();
+                soundEffects.playTelemetryPing();
                 onSetAsFeatured(launch);
               }}
               title="Track in primary top countdown console"
-              className="text-[10px] font-mono-telemetry text-slate-400 hover:text-cyan-400 px-2 py-1 rounded hover:bg-slate-800 transition-colors"
+              className={`text-[10px] font-mono-telemetry border border-transparent px-2 py-1 rounded transition-colors ${themeStyles.trackBtn}`}
             >
               TRACK
             </button>
           )}
-          <span className="flex items-center text-xs font-mono-telemetry text-cyan-400 group-hover:translate-x-1 transition-transform">
+
+          <span className={`flex items-center text-xs font-mono-telemetry ${themeStyles.ctaText} group-hover:translate-x-1 transition-transform`}>
             <span>EXPLODED VIEW & SPECS</span>
             <ChevronRight className="w-4 h-4 ml-0.5" />
           </span>
