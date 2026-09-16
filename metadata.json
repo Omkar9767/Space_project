@@ -1,0 +1,6 @@
+{
+  "name": "Orbital Tracker - Global Space Launch Intelligence",
+  "description": "Real-time global space launch schedule, mission specs, rocket telemetry, world pad map, and live countdown push notifications.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
