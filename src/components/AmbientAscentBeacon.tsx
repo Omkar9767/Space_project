@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { LaunchItem, RocketIconStyle, FloatingTrackerSettings } from '../types';
+import { LaunchItem, FloatingTrackerSettings } from '../types';
 import { RocketIcon, ROCKET_STYLES_METADATA } from './RocketIcons';
 import {
   X,
@@ -10,6 +10,9 @@ import {
   ExternalLink,
   MoveHorizontal,
   Flame,
+  Radio,
+  Sliders,
+  ChevronUp,
 } from 'lucide-react';
 import { soundEffects } from '../services/soundEffects';
 
@@ -19,6 +22,7 @@ interface AmbientAscentBeaconProps {
   settings: FloatingTrackerSettings;
   onUpdateSettings: (newSettings: Partial<FloatingTrackerSettings>) => void;
   onSelectLaunch: (launch: LaunchItem) => void;
+  onOpenSelectorModal: () => void;
 }
 
 export const AmbientAscentBeacon: React.FC<AmbientAscentBeaconProps> = ({
@@ -27,71 +31,105 @@ export const AmbientAscentBeacon: React.FC<AmbientAscentBeaconProps> = ({
   settings,
   onUpdateSettings,
   onSelectLaunch,
+  onOpenSelectorModal,
 }) => {
-  // If user turned the floating rocket OFF, render nothing
   if (!settings.enabled) {
     return null;
   }
 
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
-  const [simElapsedSec, setSimElapsedSec] = useState<number>(0);
-  const [isSimulating, setIsSimulating] = useState<boolean>(false);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(settings.playbackSpeed || 1);
+  const [nowTimestamp, setNowTimestamp] = useState<number>(Date.now());
   const [isPiPActive, setIsPiPActive] = useState<boolean>(false);
   const [pipSupported, setPipSupported] = useState<boolean>(false);
 
-  // Hidden canvas and video for native OS Picture-in-Picture stream
+  // Hidden canvas and video for native OS Picture-in-Picture stream (floats across other phone apps)
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const offscreenRocketRef = useRef<SVGSVGElement | null>(null);
 
-  // Determine ascent progress across the whole phone screen (0% at bottom pad to 100% at top orbit)
-  const calculateProgress = () => {
-    if (isSimulating) {
-      // 0 to 600s simulated flight
-      return Math.min(100, Math.max(0, (simElapsedSec / 600) * 100));
-    }
+  // Tracked mission parameters
+  const isSimulation = Boolean(settings.isSimulation);
 
-    const now = Date.now();
-    const netTime = new Date(launch.net).getTime();
-    const diffSec = (now - netTime) / 1000;
+  // Check real-time if any launch is genuinely in powered ascent right now
+  const isRealLaunchInFlight = allLaunches.some((l) => {
+    const netTime = new Date(l.net).getTime();
+    const diffMs = nowTimestamp - netTime;
+    const diffMinutes = diffMs / (60 * 1000);
+    const isExplicit =
+      l.status.code === 'ACTIVE' ||
+      l.status.name?.toLowerCase().includes('in flight') ||
+      l.status.name?.toLowerCase().includes('ongoing');
+    return isExplicit || (diffMinutes >= 0 && diffMinutes <= 15 && l.status.code !== 'SCRUB' && l.status.code !== 'HOLD');
+  });
 
-    if (diffSec > 0 && diffSec <= 900) {
-      // Mission is currently in real flight!
-      return Math.min(100, (diffSec / 600) * 100);
-    }
+  const isFlightActive = isSimulation || isRealLaunchInFlight;
 
-    if (diffSec > 900) {
-      // Mission has completed orbital insertion
-      return 100;
-    }
+  const rocketDisplayName = settings.trackedRocketName || launch.rocket.name || 'Falcon 9';
+  const missionDisplayName = settings.trackedMissionName || launch.mission.name || 'Orbital Mission';
+  const initialProgress = isFlightActive ? (settings.initialProgressPercent ?? 0) : 0;
 
-    // Counting down on the pad
-    return 0;
+  // Base mission start timestamp:
+  // If user selected an ongoing launch at e.g. 50%, elapsed seconds should be 50% of 600s = 300s
+  const missionStartMs = useRef<number>(
+    settings.missionStartTimeMs || (Date.now() - (initialProgress / 100) * 600 * 1000)
+  );
+
+  // When settings change or another launch is picked, reset baseline
+  useEffect(() => {
+    const startProgress = isFlightActive ? (settings.initialProgressPercent ?? 0) : 0;
+    missionStartMs.current = settings.missionStartTimeMs || (Date.now() - (startProgress / 100) * 600 * 1000);
+  }, [settings.trackedLaunchId, settings.initialProgressPercent, settings.missionStartTimeMs, isFlightActive]);
+
+  // Real-time clock ticker: updates every 1 second (or faster if playbackSpeed > 1)
+  useEffect(() => {
+    if (isPaused || !isFlightActive) return;
+
+    const interval = setInterval(() => {
+      setNowTimestamp((prev) => prev + (playbackSpeed > 1 ? playbackSpeed * 1000 : 1000));
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [isPaused, playbackSpeed, isFlightActive]);
+
+  // Total standard flight time to orbit = 600 seconds (10 minutes)
+  const TOTAL_FLIGHT_DURATION_SEC = 600;
+
+  // Elapsed flight seconds in real-time
+  const elapsedSec = isFlightActive ? Math.max(0, (nowTimestamp - missionStartMs.current) / 1000) : 0;
+
+  // Progress percentage (0% to 100%)
+  const rawProgressPercent = isFlightActive ? Math.min(100, (elapsedSec / TOTAL_FLIGHT_DURATION_SEC) * 100) : 0;
+  const progressPercent = Math.max(0, Math.min(100, Math.round(rawProgressPercent * 10) / 10));
+
+  // Flight telemetry calculations (altitude, velocity, phase)
+  const altitudeKm =
+    progressPercent <= 0
+      ? 0
+      : Math.round(((progressPercent / 100) ** 1.8 * 215) * 10) / 10;
+  const speedKmh =
+    progressPercent <= 0 ? 0 : Math.round((progressPercent / 100) * 27800);
+
+  // Format mission elapsed time (T+MM:SS)
+  const formatMET = (totalSec: number): string => {
+    if (!isFlightActive) return 'T-00:00 (PAD)';
+    const mins = Math.floor(totalSec / 60);
+    const secs = Math.floor(totalSec % 60);
+    return `T+${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const progressPercent = calculateProgress();
-
-  // Metrics (altitude & speed)
-  const altitudeKm = progressPercent <= 0 ? 0 : Math.round(((progressPercent / 100) ** 1.8 * 215) * 10) / 10;
-  const speedKmh = progressPercent <= 0 ? 0 : Math.round((progressPercent / 100) * 27500);
-
-  // Simulation timer loop
-  useEffect(() => {
-    let timer: number;
-    if (isSimulating) {
-      timer = window.setInterval(() => {
-        setSimElapsedSec((prev) => {
-          if (prev >= 600) {
-            setIsSimulating(false);
-            soundEffects.playAlert('success');
-            return 600;
-          }
-          return prev + 3; // Smooth progression
-        });
-      }, 100);
-    }
-    return () => clearInterval(timer);
-  }, [isSimulating]);
+  // Flight phase label based on progress
+  const getFlightPhase = (pct: number): string => {
+    if (!isFlightActive) return 'PAD STANDBY (NO ACTIVE FLIGHT)';
+    if (pct <= 0) return 'READY ON PAD';
+    if (pct < 20) return 'LIFTOFF & TRANSONIC ASCENT';
+    if (pct < 35) return 'MAX-Q (MAX DYNAMIC PRESSURE)';
+    if (pct < 55) return 'STAGE SEPARATION & STAGE 2 IGNITION';
+    if (pct < 75) return 'VACUUM SECOND STAGE ACCELERATION';
+    if (pct < 95) return 'TERMINAL ORBITAL INSERTION';
+    return 'ORBIT ACHIEVED (SECO)';
+  };
 
   // Check Picture-in-Picture capability
   useEffect(() => {
@@ -100,30 +138,26 @@ export const AmbientAscentBeacon: React.FC<AmbientAscentBeaconProps> = ({
     }
   }, []);
 
-  // Render to canvas for native Picture-in-Picture stream (floats over other phone apps)
+  // Render to canvas for native Picture-in-Picture stream (floats over phone screen outside browser)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Clear canvas
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // Deep space background with subtle starry depth
     ctx.fillStyle = '#030712';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Star specks
+    // Stars
     ctx.fillStyle = '#38bdf8';
     ctx.fillRect(25, 40, 1.5, 1.5);
     ctx.fillRect(160, 90, 2, 2);
     ctx.fillRect(40, 220, 1.5, 1.5);
     ctx.fillRect(170, 310, 1.5, 1.5);
-    ctx.fillRect(90, 150, 1, 1);
 
-    // Faint vertical altitude guide rail
-    ctx.strokeStyle = 'rgba(14, 116, 144, 0.4)';
+    // Ascent guide rail
+    ctx.strokeStyle = 'rgba(14, 116, 144, 0.5)';
     ctx.lineWidth = 2;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
@@ -132,43 +166,37 @@ export const AmbientAscentBeacon: React.FC<AmbientAscentBeaconProps> = ({
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Calculate vertical Y position: from canvas.height - 70 up to 30
-    const startY = canvas.height - 80;
-    const endY = 25;
+    // Vertical Y position
+    const startY = canvas.height - 85;
+    const endY = 30;
     const rocketY = startY - (progressPercent / 100) * (startY - endY);
 
-    // Render pure rocket icon from SVG to canvas
+    // Draw rocket
     if (offscreenRocketRef.current) {
       try {
         const svgXml = new XMLSerializer().serializeToString(offscreenRocketRef.current);
         const img = new Image();
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgXml);
         img.onload = () => {
-          // Draw rocket centered on track
           const rocketW = 44;
           const rocketH = 78;
           ctx.drawImage(img, (canvas.width - rocketW) / 2, rocketY, rocketW, rocketH);
 
-          // Altitude readout pill
-          ctx.fillStyle = 'rgba(6, 182, 212, 0.9)';
+          // Rocket name label underneath
+          ctx.fillStyle = 'rgba(6, 182, 212, 0.95)';
           ctx.font = 'bold 11px monospace';
           ctx.textAlign = 'center';
-          ctx.fillText(`${altitudeKm.toFixed(1)} km`, canvas.width / 2, Math.max(16, rocketY - 6));
+          ctx.fillText(rocketDisplayName, canvas.width / 2, rocketY + rocketH + 12);
+          ctx.fillText(`${progressPercent.toFixed(0)}% • ${altitudeKm.toFixed(1)} km`, canvas.width / 2, rocketY + rocketH + 24);
         };
       } catch (e) {
-        // Fallback simple draw
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.moveTo(canvas.width / 2, rocketY);
-        ctx.lineTo(canvas.width / 2 + 10, rocketY + 28);
-        ctx.lineTo(canvas.width / 2 - 10, rocketY + 28);
-        ctx.closePath();
-        ctx.fill();
+        ctx.fillStyle = '#22d3ee';
+        ctx.fillText(rocketDisplayName, canvas.width / 2, rocketY + 20);
       }
     }
-  }, [progressPercent, settings.rocketIcon, altitudeKm]);
+  }, [progressPercent, settings.rocketIcon, altitudeKm, rocketDisplayName]);
 
-  // Handle native Picture-in-Picture window (floats outside browser over all phone apps)
+  // Handle native Picture-in-Picture window
   const handleTogglePiP = async () => {
     soundEffects.playQuindar(true);
     try {
@@ -187,9 +215,13 @@ export const AmbientAscentBeacon: React.FC<AmbientAscentBeaconProps> = ({
           await video.requestPictureInPicture();
           setIsPiPActive(true);
 
-          video.addEventListener('leavepictureinpicture', () => {
-            setIsPiPActive(false);
-          }, { once: true });
+          video.addEventListener(
+            'leavepictureinpicture',
+            () => {
+              setIsPiPActive(false);
+            },
+            { once: true }
+          );
         }
       }
     } catch (err) {
@@ -205,47 +237,75 @@ export const AmbientAscentBeacon: React.FC<AmbientAscentBeaconProps> = ({
       <div className="hidden" aria-hidden="true">
         <canvas ref={canvasRef} width={200} height={360} />
         <video ref={videoRef} muted playsInline autoPlay width={200} height={360} />
-        {/* Hidden reference SVG to serialize exact rocket style for PiP */}
         <div className="opacity-0 pointer-events-none">
           <svg ref={offscreenRocketRef}>
             <RocketIcon
               styleType={settings.rocketIcon}
               size={44}
-              showFlame={settings.flameEffect && (progressPercent > 0 || isSimulating)}
+              showFlame={settings.flameEffect && progressPercent > 0}
             />
           </svg>
         </div>
       </div>
 
-      {/* Faint vertical ascent line across the full phone screen */}
+      {/* Real-Time Ascent Vertical Guide Track with Milestone Indicators */}
       <div
-        className={`fixed inset-y-8 z-30 pointer-events-none transition-all duration-300 ${
-          isRightSide ? 'right-6 sm:right-8' : 'left-6 sm:left-8'
+        className={`fixed inset-y-14 z-30 pointer-events-none transition-all duration-300 hidden md:flex flex-col justify-between items-center ${
+          isRightSide ? 'right-12' : 'left-12'
         }`}
       >
-        <div className="h-full w-px bg-gradient-to-t from-cyan-500/20 via-cyan-400/40 to-cyan-300/60" />
+        <div className="h-full w-0.5 bg-gradient-to-t from-cyan-500/20 via-cyan-400/40 to-emerald-400/60 relative">
+          {/* Milestone markers & labels along ascent trajectory */}
+          <div className="absolute top-0 -left-1 flex items-center space-x-1.5">
+            <div className="w-3 h-0.5 bg-emerald-400" />
+            <span className="text-[8px] font-mono-telemetry text-emerald-400/80 uppercase font-bold tracking-wider whitespace-nowrap">
+              100% ORBIT
+            </span>
+          </div>
+
+          <div className="absolute top-1/2 -left-1 flex items-center space-x-1.5">
+            <div className="w-3 h-0.5 bg-cyan-400" />
+            <span className="text-[8px] font-mono-telemetry text-cyan-400/80 uppercase font-bold tracking-wider whitespace-nowrap">
+              50% MID-ASCENT
+            </span>
+          </div>
+
+          <div className="absolute bottom-0 -left-1 flex items-center space-x-1.5">
+            <div className="w-3 h-0.5 bg-cyan-500" />
+            <span className="text-[8px] font-mono-telemetry text-cyan-500/80 uppercase font-bold tracking-wider whitespace-nowrap">
+              0% PAD
+            </span>
+          </div>
+        </div>
       </div>
 
-      {/* STANDALONE FLOATING ROCKET ICON (ASCENDS THE WHOLE PHONE SCREEN) */}
+      {/* REAL-TIME ASCENT ROCKET ICON & LABELS (ASCENDS VERTICALLY PROPORTIONAL TO FLIGHT PROGRESS) */}
       <div
         id="floating-phone-rocket"
-        className={`fixed z-40 transition-all duration-500 ease-out select-none ${
-          isRightSide ? 'right-3 sm:right-5' : 'left-3 sm:left-5'
+        className={`fixed z-40 transition-all duration-1000 ease-linear select-none animate-in fade-in zoom-in-75 ${
+          isRightSide ? 'right-2.5 sm:right-5' : 'left-2.5 sm:left-5'
         }`}
         style={{
-          // Physical vertical position across the whole phone screen (from bottom 16px to top 100vh - 100px)
-          bottom: `calc(16px + ${(progressPercent / 100)} * (100vh - 120px))`,
+          // User requirement:
+          // If launch progressed 50%, icon is positioned at exactly 50% of screen height
+          bottom: `calc(16px + ${(progressPercent / 100)} * (100vh - 140px))`,
         }}
       >
-        {/* The Rocket Icon: Standalone, zero cards, tap to open options */}
+        {/* Rocket Icon + Name Label beneath */}
         <div className="relative group flex flex-col items-center">
-          {/* Subtle altitude badge on hover or tap */}
+          {/* Real-Time Altitude & Speed HUD Pill above the rocket */}
           <div
-            className={`absolute -top-6 whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-mono-telemetry font-bold tracking-tight bg-[#040711]/90 border border-cyan-500/50 text-cyan-300 shadow-[0_0_8px_rgba(6,182,212,0.4)] pointer-events-none transition-opacity ${
-              progressPercent > 0 || isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+            className={`whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-mono-telemetry font-bold tracking-tight bg-[#040711]/95 border border-cyan-500/50 text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.4)] pointer-events-none transition-opacity mb-1 ${
+              progressPercent > 0 || isMenuOpen ? 'opacity-100' : 'opacity-80 group-hover:opacity-100'
             }`}
           >
-            {altitudeKm.toFixed(1)} km
+            {!isFlightActive ? (
+              <span className="text-slate-400">PAD STANDBY • 0%</span>
+            ) : progressPercent >= 100 ? (
+              <span className="text-emerald-400 font-extrabold">ORBIT ACHIEVED</span>
+            ) : (
+              <span>{altitudeKm.toFixed(1)} km • {formatMET(elapsedSec)}</span>
+            )}
           </div>
 
           {/* Clickable Rocket Icon */}
@@ -255,41 +315,57 @@ export const AmbientAscentBeacon: React.FC<AmbientAscentBeaconProps> = ({
               soundEffects.playTelemetryPing();
               setIsMenuOpen(!isMenuOpen);
             }}
-            title="Tap rocket icon to choose styles, float over other phone apps, or simulate ascent"
-            className="focus:outline-none transition-transform active:scale-90 hover:scale-110 cursor-pointer p-1"
+            title="Click to inspect real-time ascent, view status, or test ascent demo"
+            className="focus:outline-none transition-transform active:scale-90 hover:scale-110 cursor-pointer p-1 relative flex items-center justify-center"
           >
             <RocketIcon
               styleType={settings.rocketIcon}
-              size={42}
-              showFlame={settings.flameEffect && (progressPercent > 0 || isSimulating)}
+              size={46}
+              showFlame={settings.flameEffect && isFlightActive && progressPercent > 0 && progressPercent < 100}
             />
+
+            {/* Glowing ascent telemetry aura */}
+            <div className="absolute inset-0 rounded-full bg-cyan-400/10 blur-sm pointer-events-none animate-pulse" />
           </button>
 
-          {/* Quick status dot */}
-          <span
-            className={`w-1.5 h-1.5 rounded-full mt-1 ${
-              progressPercent >= 100
-                ? 'bg-cyan-400 shadow-[0_0_6px_#22d3ee]'
-                : progressPercent > 0
-                ? 'bg-emerald-400 animate-ping'
-                : 'bg-amber-400'
-            }`}
-          />
+          {/* CRITICAL USER REQUIREMENT: "written should be the rockets name" DIRECTLY DOWN THAT ICON */}
+          <div
+            onClick={() => {
+              soundEffects.playTelemetryPing();
+              setIsMenuOpen(!isMenuOpen);
+            }}
+            className="mt-1 px-2.5 py-0.5 rounded-lg bg-[#040814]/95 border border-cyan-500/60 shadow-[0_0_12px_rgba(6,182,212,0.35)] flex flex-col items-center cursor-pointer hover:border-cyan-400 transition-colors"
+          >
+            {/* Rocket Name */}
+            <span className="text-[11px] font-mono-telemetry font-bold text-white tracking-wide leading-tight">
+              {rocketDisplayName}
+            </span>
+            {/* Progress % Pill */}
+            <span className={`text-[9px] font-mono-telemetry font-semibold leading-tight ${
+              !isFlightActive ? 'text-slate-400' : isSimulation ? 'text-amber-300' : 'text-cyan-300'
+            }`}>
+              {!isFlightActive
+                ? 'STANDBY'
+                : isSimulation
+                ? `${progressPercent.toFixed(0)}% [DEMO]`
+                : `${progressPercent.toFixed(0)}% ASCENT`}
+            </span>
+          </div>
         </div>
 
-        {/* COMPACT FLOATING CONTROLS POPOVER (OPENS ON TAP) */}
+        {/* COMPACT REAL-TIME ASCENT TELEMETRY & FLIGHT CONTROLS POPOVER */}
         {isMenuOpen && (
           <div
-            className={`absolute bottom-16 z-50 w-72 sm:w-80 rounded-2xl border border-cyan-500/50 bg-[#050914]/95 backdrop-blur-xl shadow-[0_0_35px_rgba(6,182,212,0.3)] p-3 font-mono-telemetry text-xs text-slate-200 ${
+            className={`absolute bottom-24 z-50 w-72 sm:w-80 rounded-2xl border border-cyan-500/50 bg-[#050914]/95 backdrop-blur-xl shadow-[0_0_40px_rgba(6,182,212,0.35)] p-3.5 font-mono-telemetry text-xs text-slate-200 ${
               isRightSide ? 'right-0 origin-bottom-right' : 'left-0 origin-bottom-left'
             } animate-in fade-in zoom-in-95 duration-200`}
           >
-            {/* Header */}
-            <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
+            {/* Popover Header */}
+            <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-800">
               <div className="flex items-center space-x-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                <Radio className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
                 <span className="font-display-telemetry font-bold text-slate-100 uppercase tracking-wider text-[11px]">
-                  ROCKET ICON SETTINGS
+                  {isFlightActive ? 'LIVE ASCENT TELEMETRY' : 'REAL-TIME LAUNCH STATUS'}
                 </span>
               </div>
               <button
@@ -300,6 +376,54 @@ export const AmbientAscentBeacon: React.FC<AmbientAscentBeaconProps> = ({
               </button>
             </div>
 
+            {/* Current Flight Status Card */}
+            <div className="p-2.5 rounded-xl bg-[#030610] border border-cyan-500/30 space-y-1.5 mb-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-white text-xs">{rocketDisplayName}</span>
+                <span className="text-[10px] text-cyan-300 font-bold px-1.5 py-0.2 rounded bg-cyan-950 border border-cyan-500/40">
+                  {formatMET(elapsedSec)}
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-300 font-sans truncate">
+                {missionDisplayName}
+              </div>
+              <div className={`text-[10px] font-semibold flex items-center space-x-1 ${
+                isFlightActive ? 'text-emerald-400' : 'text-slate-400'
+              }`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${
+                  isFlightActive ? 'bg-emerald-400 animate-ping' : 'bg-slate-500'
+                }`} />
+                <span>{getFlightPhase(progressPercent)}</span>
+              </div>
+
+              {/* Progress Bar */}
+              <div className="pt-1">
+                <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+                  <span>SCREEN VERTICAL HEIGHT:</span>
+                  <span className="text-cyan-300 font-bold">{progressPercent.toFixed(1)}%</span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-cyan-500 via-sky-400 to-emerald-400 transition-all duration-300"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* INSPECT LAUNCH STATUS / SELECT ONGOING LAUNCH BUTTON */}
+            <button
+              onClick={() => {
+                soundEffects.playTelemetryPing();
+                setIsMenuOpen(false);
+                onOpenSelectorModal();
+              }}
+              className="w-full mb-2.5 py-2 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-xs flex items-center justify-center space-x-1.5 shadow-[0_0_12px_rgba(6,182,212,0.3)] transition-colors uppercase"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span>{isFlightActive ? 'SWITCH ONGOING LAUNCH' : 'INSPECT REAL-TIME TELEMETRY'}</span>
+            </button>
+
             {/* Float over other apps (Picture-in-Picture) Button */}
             {pipSupported && (
               <button
@@ -307,91 +431,61 @@ export const AmbientAscentBeacon: React.FC<AmbientAscentBeaconProps> = ({
                   handleTogglePiP();
                   setIsMenuOpen(false);
                 }}
-                className={`w-full mb-3 flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                className={`w-full mb-2.5 flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
                   isPiPActive
                     ? 'border-cyan-400 bg-cyan-950/70 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.3)]'
-                    : 'border-cyan-500/40 bg-gradient-to-r from-cyan-950/60 to-slate-900 text-cyan-300 hover:border-cyan-400'
+                    : 'border-slate-800 bg-[#070c18] text-slate-300 hover:border-cyan-500/40 hover:text-cyan-300'
                 }`}
-                title="Floats the rocket icon over all other phone apps (WhatsApp, Home screen, etc.)"
+                title="Floats the rocket icon over all other phone apps so you don't have to stay on the website"
               >
                 <div className="flex items-center space-x-2 text-left">
-                  <ExternalLink className="w-4 h-4 text-cyan-400 shrink-0" />
+                  <ExternalLink className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                   <div>
-                    <div className="text-[11px] font-bold">FLOAT OVER OTHER PHONE APPS</div>
+                    <div className="text-[10px] font-bold">FLOAT OVER OTHER PHONE APPS</div>
                     <div className="text-[9px] text-slate-400 font-normal">
-                      Picture-in-Picture keeps rocket on screen everywhere
+                      Leaves rocket on screen outside browser
                     </div>
                   </div>
                 </div>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-cyan-900/60 text-cyan-200">
-                  {isPiPActive ? 'ACTIVE' : 'ENABLE'}
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
+                  {isPiPActive ? 'ACTIVE' : 'POP OUT'}
                 </span>
               </button>
             )}
 
-            {/* Creative Rocket Styles Selection */}
-            <div className="mb-3">
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[10px] text-cyan-400 font-bold uppercase tracking-wider">
-                  CHOOSE ROCKET STYLE ({ROCKET_STYLES_METADATA.length})
-                </span>
-                <span className="text-[9px] text-slate-400">TAP TO SWITCH</span>
-              </div>
-
-              <div className="grid grid-cols-5 gap-1 max-h-44 overflow-y-auto pr-1">
-                {ROCKET_STYLES_METADATA.map((style) => {
-                  const isSelected = settings.rocketIcon === style.id;
-                  return (
-                    <button
-                      key={style.id}
-                      onClick={() => {
-                        soundEffects.playTelemetryPing();
-                        onUpdateSettings({ rocketIcon: style.id });
-                      }}
-                      className={`p-1 rounded-xl border flex flex-col items-center justify-center transition-all ${
-                        isSelected
-                          ? 'border-cyan-400 bg-cyan-950/60 shadow-[0_0_10px_rgba(6,182,212,0.4)]'
-                          : 'border-slate-800/80 bg-[#040711] hover:border-slate-700'
-                      }`}
-                      title={`${style.name} (${style.category})`}
-                    >
-                      <RocketIcon styleType={style.id} size={22} showFlame={true} />
-                      <span className="text-[8px] text-slate-300 truncate w-full text-center mt-1">
-                        {style.name.split(' ')[0]}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Simulate Ascent Action */}
+            {/* Playback Controls (Pause, Real-Time 1x, Fast-Forward 5x, Reset to Pad) */}
             <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
-              <div className="flex items-center space-x-1.5">
+              <div className="flex items-center space-x-1">
                 <button
-                  onClick={() => {
-                    soundEffects.playQuindar(!isSimulating);
-                    setIsSimulating(!isSimulating);
-                  }}
-                  className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-cyan-500 text-black hover:bg-cyan-400 font-bold text-[10px] uppercase transition-colors"
+                  onClick={() => setIsPaused(!isPaused)}
+                  className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-white"
+                  title={isPaused ? 'Resume real-time ascent' : 'Pause real-time ascent'}
                 >
-                  {isSimulating ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                  <span>{isSimulating ? 'PAUSE' : 'SIMULATE ASCENT'}</span>
+                  {isPaused ? <Play className="w-3 h-3 text-cyan-400" /> : <Pause className="w-3 h-3 text-amber-400" />}
                 </button>
 
-                {simElapsedSec > 0 && (
-                  <button
-                    onClick={() => {
-                      soundEffects.playTelemetryPing();
-                      setIsSimulating(false);
-                      setSimElapsedSec(0);
-                    }}
-                    className="p-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200"
-                    title="Reset to pad"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                  </button>
-                )}
+                <button
+                  onClick={() => {
+                    const nextSpeed = playbackSpeed === 1 ? 5 : playbackSpeed === 5 ? 10 : 1;
+                    setPlaybackSpeed(nextSpeed);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-white text-[10px]"
+                  title="Toggle playback speed"
+                >
+                  {playbackSpeed}x SPEED
+                </button>
+
+                <button
+                  onClick={() => {
+                    soundEffects.playTelemetryPing();
+                    missionStartMs.current = Date.now();
+                    setNowTimestamp(Date.now());
+                  }}
+                  className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-white"
+                  title="Reset ascent back to launchpad (0%)"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                </button>
               </div>
 
               {/* Move Side (Left / Right) */}
@@ -404,7 +498,7 @@ export const AmbientAscentBeacon: React.FC<AmbientAscentBeaconProps> = ({
                 title="Switch rocket between left or right side of phone screen"
               >
                 <MoveHorizontal className="w-3 h-3 text-cyan-400" />
-                <span>{isRightSide ? 'SIDE: RIGHT' : 'SIDE: LEFT'}</span>
+                <span>{isRightSide ? 'RIGHT' : 'LEFT'}</span>
               </button>
             </div>
 
@@ -418,7 +512,7 @@ export const AmbientAscentBeacon: React.FC<AmbientAscentBeaconProps> = ({
                 }}
                 className="text-red-400 hover:underline"
               >
-                TURN OFF ROCKET
+                CLOSE ROCKET
               </button>
             </div>
           </div>

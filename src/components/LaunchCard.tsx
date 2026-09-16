@@ -1,13 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { LaunchItem } from '../types';
-import { Bell, BellRing, MapPin, Gauge, ChevronRight, CheckCircle2, ShieldAlert, Calendar, Clock } from 'lucide-react';
+import { LaunchItem, TimeDisplayMode, UserGeoLocation } from '../types';
+import { Bell, BellRing, MapPin, Gauge, ChevronRight, CheckCircle2, ShieldAlert, Calendar, Clock, Layers, Globe } from 'lucide-react';
 import { notificationManager } from '../services/notificationService';
+import { getRocketVisualDossier } from '../data/rocketVisuals';
+import { formatLaunchTimes } from '../services/geoTimezoneService';
+import { soundEffects } from '../services/soundEffects';
 
 interface LaunchCardProps {
   launch: LaunchItem;
   onSelectLaunch: (launch: LaunchItem) => void;
   onSetAsFeatured: (launch: LaunchItem) => void;
   isFeatured: boolean;
+  timeMode?: TimeDisplayMode;
+  userLocation?: UserGeoLocation;
+  onToggleTimeMode?: () => void;
 }
 
 export const LaunchCard: React.FC<LaunchCardProps> = ({
@@ -15,37 +21,27 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
   onSelectLaunch,
   onSetAsFeatured,
   isFeatured,
+  timeMode = 'user',
+  userLocation,
+  onToggleTimeMode,
 }) => {
   const [countdownText, setCountdownText] = useState<string>('');
   const [isPast, setIsPast] = useState<boolean>(false);
   const [isSubscribed, setIsSubscribed] = useState<boolean>(false);
 
-  // Format launch target Date & Time
-  const launchDate = new Date(launch.net);
-  const isValidDate = !isNaN(launchDate.getTime());
-  const utcDateStr = isValidDate
-    ? launchDate.toLocaleDateString('en-US', {
-        timeZone: 'UTC',
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })
-    : 'Date TBD';
-  const utcTimeStr = isValidDate
-    ? launchDate.toLocaleTimeString('en-US', {
-        timeZone: 'UTC',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      }) + ' UTC'
-    : 'Time TBD';
-  const localTimeStr = isValidDate
-    ? launchDate.toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : '';
+  const dossier = getRocketVisualDossier(launch.rocket.name, launch.agency.name);
+  const cardImageUrl = launch.imageUrl || dossier.primaryImageUrl;
+
+  // Format launch target Date & Time using active timeMode and detected user location
+  const loc = userLocation || {
+    country: 'Local',
+    countryCode: 'LOC',
+    timezone: 'UTC',
+    source: 'browser' as const,
+    flagEmoji: '📍',
+  };
+  const activeMode: TimeDisplayMode = (timeMode as TimeDisplayMode) || 'user';
+  const formattedTimes = formatLaunchTimes(launch.net, activeMode, loc);
 
   useEffect(() => {
     setIsSubscribed(notificationManager.isSubscribed(launch.id));
@@ -147,6 +143,24 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
           </div>
         </div>
 
+        {/* Rocket Image & Exploded View Preview Banner */}
+        <div className="relative mb-3 h-28 sm:h-32 rounded-lg overflow-hidden border border-slate-800/80 bg-slate-950 group/img">
+          <img
+            src={cardImageUrl}
+            alt={launch.rocket.name}
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out opacity-85 group-hover:opacity-100"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#060a12] via-transparent to-transparent pointer-events-none" />
+          <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 backdrop-blur-sm border border-cyan-500/40 text-[10px] font-mono-telemetry text-cyan-300 flex items-center space-x-1">
+            <Layers className="w-3 h-3 text-cyan-400" />
+            <span>EXPLODED VIEW AVAILABLE</span>
+          </div>
+          <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/75 backdrop-blur-sm border border-slate-700 text-[10px] font-mono-telemetry text-slate-300">
+            {launch.rocket.name}
+          </div>
+        </div>
+
         {/* Mission Title & Rocket Vehicle */}
         <div className="mb-2.5 flex items-start justify-between gap-2">
           <div>
@@ -176,18 +190,43 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
 
         {/* Date & Time, Location and Orbit Metadata */}
         <div className="space-y-2 text-xs font-mono-telemetry text-slate-400 mb-4 pt-2.5 border-t border-slate-900">
-          {/* Target Launch Date & Time */}
-          <div className="flex items-center justify-between p-2 rounded-lg bg-[#040711] border border-cyan-950/70 text-slate-200">
-            <div className="flex items-center space-x-1.5">
-              <Calendar className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span className="font-semibold text-slate-100">{utcDateStr}</span>
+          {/* Target Launch Date & Time with Dual Mode Indication */}
+          <div
+            onClick={(e) => {
+              if (onToggleTimeMode) {
+                e.stopPropagation();
+                soundEffects.playTelemetryPing();
+                onToggleTimeMode();
+              }
+            }}
+            title={`Active display mode: ${timeMode === 'utc' ? 'UTC Zulu Time' : `${loc.country} Local Time`}. Click to toggle.`}
+            className={`p-2 rounded-lg border text-slate-200 transition-colors ${
+              onToggleTimeMode ? 'cursor-pointer hover:border-cyan-500/50' : ''
+            } ${
+              timeMode === 'user'
+                ? 'bg-[#050b18] border-cyan-900/60'
+                : 'bg-[#040711] border-slate-800'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-1.5">
+                <Calendar className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span className="font-semibold text-slate-100">{formattedTimes.primaryDate}</span>
+              </div>
+              <div className="flex items-center space-x-1.5 text-cyan-300">
+                <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span className="font-semibold">{formattedTimes.primaryTime}</span>
+              </div>
             </div>
-            <div className="flex items-center space-x-1.5 text-cyan-300">
-              <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span className="font-semibold">{utcTimeStr}</span>
-              {localTimeStr && (
-                <span className="text-[10px] text-slate-500 hidden sm:inline">({localTimeStr})</span>
-              )}
+
+            {/* Secondary Time & Active Mode Pill */}
+            <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1 pt-1 border-t border-slate-800/60">
+              <span className="truncate">
+                {timeMode === 'user' ? 'UTC:' : `${loc.countryCode || 'Local'}:`} {formattedTimes.secondaryDate}, {formattedTimes.secondaryTime}
+              </span>
+              <span className="px-1.5 py-0.2 rounded bg-black/50 border border-slate-700 text-[9px] font-bold text-cyan-400 uppercase shrink-0 ml-1">
+                {timeMode === 'user' ? `${loc.flagEmoji || '📍'} MY TIME` : '🌐 UTC'}
+              </span>
             </div>
           </div>
 
@@ -195,10 +234,10 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
             <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
             <span className="truncate">{launch.pad.name}, {launch.pad.locationName}</span>
           </div>
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-slate-500">TARGET ORBIT:</span>
-            <span className="px-1.5 py-0.2 rounded bg-slate-900 text-slate-300 border border-slate-800">
-              {launch.mission.orbit.name} ({launch.mission.orbit.abbrev})
+          <div className="flex items-center space-x-2 text-[11px]">
+            <span className="text-slate-500 shrink-0">TARGET ORBIT:</span>
+            <span className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-200 border border-slate-800 font-semibold truncate">
+              {launch.mission.orbit.name} <span className="text-cyan-400">({launch.mission.orbit.abbrev})</span>
             </span>
           </div>
           {launch.probability !== undefined && launch.probability !== null && (
@@ -235,8 +274,8 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
             </button>
           )}
           <span className="flex items-center text-xs font-mono-telemetry text-cyan-400 group-hover:translate-x-1 transition-transform">
-            <span>SPECS</span>
-            <ChevronRight className="w-4 h-4" />
+            <span>EXPLODED VIEW & SPECS</span>
+            <ChevronRight className="w-4 h-4 ml-0.5" />
           </span>
         </div>
       </div>

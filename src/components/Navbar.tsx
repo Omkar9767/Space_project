@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Volume2, VolumeX, Bell, RefreshCw, Radio, Globe, Rocket } from 'lucide-react';
+import React, { useEffect, useState, useRef } from 'react';
+import { Volume2, VolumeX, Bell, RefreshCw, Radio, Globe, Rocket, Settings, X, Check } from 'lucide-react';
+import { TimeDisplayMode, UserGeoLocation } from '../types';
 import { soundEffects } from '../services/soundEffects';
 import { notificationManager } from '../services/notificationService';
+import { DualClockModule } from './DualClockModule';
 
 interface NavbarProps {
   activeTab: 'manifest' | 'map';
@@ -13,6 +15,11 @@ interface NavbarProps {
   onOpenNotifications: () => void;
   beaconEnabled: boolean;
   onToggleBeacon: () => void;
+  onOpenRocketTrackerModal?: () => void;
+  activeOngoingCount?: number;
+  timeMode: TimeDisplayMode;
+  onTimeModeChange: (mode: TimeDisplayMode) => void;
+  userLocation: UserGeoLocation;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -25,24 +32,16 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenNotifications,
   beaconEnabled,
   onToggleBeacon,
+  onOpenRocketTrackerModal,
+  activeOngoingCount = 0,
+  timeMode,
+  onTimeModeChange,
+  userLocation,
 }) => {
-  const [utcTime, setUtcTime] = useState<string>('');
   const [isMuted, setIsMuted] = useState<boolean>(soundEffects.isMuted);
   const [unreadAlerts, setUnreadAlerts] = useState<number>(notificationManager.getUnreadAlertCount());
-
-  useEffect(() => {
-    const updateClock = () => {
-      const now = new Date();
-      const hours = String(now.getUTCHours()).padStart(2, '0');
-      const minutes = String(now.getUTCMinutes()).padStart(2, '0');
-      const seconds = String(now.getUTCSeconds()).padStart(2, '0');
-      setUtcTime(`${hours}:${minutes}:${seconds} UTC`);
-    };
-
-    updateClock();
-    const interval = setInterval(updateClock, 1000);
-    return () => clearInterval(interval);
-  }, []);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const settingsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const unsubscribe = notificationManager.subscribeListener(() => {
@@ -50,6 +49,30 @@ export const Navbar: React.FC<NavbarProps> = ({
     });
     return unsubscribe;
   }, []);
+
+  // Close settings on click outside or Escape
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (settingsRef.current && !settingsRef.current.contains(event.target as Node)) {
+        setIsSettingsOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsSettingsOpen(false);
+      }
+    };
+
+    if (isSettingsOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isSettingsOpen]);
 
   const handleToggleAudio = () => {
     const nextState = soundEffects.toggleMute();
@@ -117,14 +140,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           </div>
 
-          {/* Right Action Controls: Mission Clock, Push Alert Drawer, Audio Mute, Live Source Refresh */}
+          {/* Right Action Controls: Dual Chronometric Clocks (UTC & IP-detected Local), Push Alert Drawer, Audio Mute, Live Source Refresh */}
           <div className="flex items-center space-x-2 sm:space-x-3">
-            {/* UTC Mission Clock */}
-            <div className="hidden lg:flex flex-col items-end px-2.5 py-1 rounded bg-[#090d16] border border-slate-800">
-              <span className="text-[9px] font-mono-telemetry uppercase text-slate-500">ZULU / UTC CLOCK</span>
-              <span className="text-xs font-mono-telemetry font-semibold text-emerald-400 tracking-wider">
-                {utcTime || '00:00:00 UTC'}
-              </span>
+            {/* Dual Chronometric Clocks with Quick-Toggle between UTC and User Time */}
+            <div className="hidden lg:flex items-center">
+              <DualClockModule
+                timeMode={timeMode}
+                onTimeModeChange={onTimeModeChange}
+                userLocation={userLocation}
+                compact={true}
+              />
             </div>
 
             {/* Source Status & Refresh */}
@@ -136,7 +161,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md border border-slate-800 bg-[#090d16] text-slate-300 hover:border-slate-700 text-xs font-mono-telemetry transition-colors"
             >
               <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span className="hidden xl:inline text-[11px]">
+              <span className="hidden 2xl:inline text-[11px]">
                 {feedSource === 'live' ? 'LL2 LIVE' : 'LL2 CACHE'}
               </span>
               {lastUpdated && (
@@ -146,54 +171,200 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </button>
 
-            {/* Ambient Vertical Ascent Rocket Icon Toggle */}
-            <button
-              id="toggle-beacon-btn"
-              onClick={() => {
-                soundEffects.playTelemetryPing();
-                onToggleBeacon();
-              }}
-              title={beaconEnabled ? "Floating Rocket Icon is ON (Click to hide)" : "Floating Rocket Icon is OFF (Click to show floating ascending rocket on your screen)"}
-              className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md border text-xs font-mono-telemetry transition-all ${
-                beaconEnabled
-                  ? 'border-cyan-400 bg-cyan-950/50 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.3)]'
-                  : 'border-slate-800 bg-[#090d16] text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Rocket className={`w-3.5 h-3.5 ${beaconEnabled ? 'text-cyan-400 animate-bounce' : 'text-slate-500'}`} />
-              <span className="hidden sm:inline text-[11px] font-bold">
-                {beaconEnabled ? 'ROCKET ON' : 'ROCKET OFF'}
-              </span>
-            </button>
+            {/* System Settings & Telemetry Controls Dropdown (Consolidated Alerts, Audio, Rocket Controls) */}
+            <div className="relative" ref={settingsRef}>
+              <button
+                id="header-settings-btn"
+                onClick={() => {
+                  soundEffects.playTelemetryPing();
+                  setIsSettingsOpen(!isSettingsOpen);
+                }}
+                title="System Settings: Alerts, Telemetry Sound, and Rocket Beacon"
+                className={`relative p-2 rounded-md border text-xs font-mono-telemetry transition-all ${
+                  isSettingsOpen
+                    ? 'border-cyan-400 bg-cyan-950/70 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.3)] ring-1 ring-cyan-500/50'
+                    : 'border-slate-800 bg-[#090d16] text-slate-300 hover:border-slate-700 hover:text-white'
+                }`}
+              >
+                <Settings className={`w-4 h-4 ${isSettingsOpen ? 'rotate-90 text-cyan-400' : ''} transition-transform duration-200`} />
+                {unreadAlerts > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-cyan-500 text-[9px] font-bold text-black ring-2 ring-[#05070c] animate-pulse">
+                    {unreadAlerts}
+                  </span>
+                )}
+              </button>
 
-            {/* Sound Toggle (Quindar & Telemetry) */}
-            <button
-              id="toggle-audio-btn"
-              onClick={handleToggleAudio}
-              title={isMuted ? 'Telemetry audio is muted' : 'Telemetry audio active (Apollo Quindar & Beeps)'}
-              className={`p-2 rounded-md border transition-colors ${
-                isMuted
-                  ? 'border-slate-800 bg-[#090d16] text-slate-500 hover:text-slate-300'
-                  : 'border-cyan-500/40 bg-cyan-950/30 text-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.2)]'
-              }`}
-            >
-              {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
+              {/* Settings Dropdown Popover */}
+              {isSettingsOpen && (
+                <div className="absolute right-0 top-full mt-2 w-72 sm:w-80 rounded-xl border border-slate-700/80 bg-[#080d18]/95 backdrop-blur-xl shadow-2xl p-3 sm:p-4 z-50 text-slate-200 animate-in fade-in zoom-in-95 duration-150">
+                  {/* Popover Header */}
+                  <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-800">
+                    <div className="flex items-center space-x-2">
+                      <Settings className="w-3.5 h-3.5 text-cyan-400" />
+                      <span className="text-[11px] font-mono-telemetry uppercase tracking-wider font-bold text-slate-200">
+                        SYSTEM CONTROLS
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => setIsSettingsOpen(false)}
+                      className="p-1 rounded text-slate-500 hover:text-slate-300 hover:bg-slate-800/60 transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
 
-            {/* Push Notifications Trigger */}
-            <button
-              id="open-notifications-btn"
-              onClick={onOpenNotifications}
-              title="Launch Countdown Push Alerts & Mission Notifications"
-              className="relative p-2 rounded-md border border-slate-800 bg-[#090d16] text-slate-300 hover:border-cyan-500/50 hover:text-cyan-400 transition-colors"
-            >
-              <Bell className="w-4 h-4" />
-              {unreadAlerts > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-cyan-500 text-[10px] font-bold text-black ring-2 ring-[#05070c] animate-pulse">
-                  {unreadAlerts}
-                </span>
+                  <div className="space-y-2.5">
+                    {/* 1. Alerts & Notifications Control */}
+                    <div className="flex items-center justify-between p-2.5 rounded-lg border border-slate-800/90 bg-[#050810] hover:border-slate-700 transition-colors">
+                      <div className="flex items-center space-x-2.5">
+                        <div className="p-2 rounded-md bg-cyan-950/60 border border-cyan-500/30 text-cyan-400">
+                          <Bell className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className="text-xs font-mono-telemetry font-semibold text-slate-200">
+                            Countdown Alerts
+                          </div>
+                          <div className="text-[10px] font-mono-telemetry text-slate-400">
+                            {unreadAlerts > 0 ? `${unreadAlerts} unread notices` : 'Mission notifications'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        id="settings-open-alerts-btn"
+                        onClick={() => {
+                          setIsSettingsOpen(false);
+                          onOpenNotifications();
+                        }}
+                        className="flex items-center space-x-1 px-2.5 py-1 rounded bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-mono-telemetry font-bold uppercase transition-colors"
+                      >
+                        <span>VIEW</span>
+                        {unreadAlerts > 0 && (
+                          <span className="px-1 py-0.2 rounded-full bg-black text-cyan-400 text-[9px] font-bold">
+                            {unreadAlerts}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* 2. Sound Effects Toggle */}
+                    <div className="flex items-center justify-between p-2.5 rounded-lg border border-slate-800/90 bg-[#050810] hover:border-slate-700 transition-colors">
+                      <div className="flex items-center space-x-2.5">
+                        <div
+                          className={`p-2 rounded-md border ${
+                            isMuted
+                              ? 'bg-slate-900 border-slate-800 text-slate-500'
+                              : 'bg-cyan-950/60 border-cyan-500/30 text-cyan-400'
+                          }`}
+                        >
+                          {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                        </div>
+                        <div>
+                          <div className="text-xs font-mono-telemetry font-semibold text-slate-200">
+                            Telemetry Audio
+                          </div>
+                          <div className="text-[10px] font-mono-telemetry text-slate-400">
+                            {isMuted ? 'Muted (Silent)' : 'Active (Apollo Quindar)'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        id="settings-toggle-audio-btn"
+                        onClick={handleToggleAudio}
+                        className={`px-2.5 py-1 rounded text-xs font-mono-telemetry font-bold uppercase transition-colors ${
+                          isMuted
+                            ? 'bg-slate-900 border border-slate-700 text-slate-400 hover:text-slate-200'
+                            : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                        }`}
+                      >
+                        {isMuted ? 'UNMUTE' : 'ACTIVE'}
+                      </button>
+                    </div>
+
+                    {/* 3. Floating Rocket On/Off & Ongoing Launch Selector */}
+                    <div className="p-2.5 rounded-lg border border-slate-800/90 bg-[#050810] hover:border-slate-700 transition-colors">
+                      <div className="flex items-center justify-between">
+                        <div
+                          className="flex items-center space-x-2.5 cursor-pointer"
+                          onClick={() => {
+                            soundEffects.playTelemetryPing();
+                            if (onOpenRocketTrackerModal) {
+                              setIsSettingsOpen(false);
+                              onOpenRocketTrackerModal();
+                            } else {
+                              onToggleBeacon();
+                            }
+                          }}
+                        >
+                          <div
+                            className={`p-2 rounded-md border ${
+                              beaconEnabled
+                                ? 'bg-cyan-950/60 border-cyan-500/30 text-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.3)]'
+                                : 'bg-slate-900 border-slate-800 text-slate-500'
+                            }`}
+                          >
+                            <Rocket className={`w-4 h-4 ${beaconEnabled ? 'animate-bounce' : ''}`} />
+                          </div>
+                          <div>
+                            <div className="text-xs font-mono-telemetry font-semibold text-slate-200 flex items-center space-x-1.5">
+                              <span>Ascent Rocket</span>
+                              <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
+                                activeOngoingCount > 0
+                                  ? 'text-emerald-400 bg-emerald-950/80 border-emerald-500/40'
+                                  : 'text-slate-400 bg-slate-900 border-slate-700'
+                              }`}>
+                                {activeOngoingCount > 0 ? `${activeOngoingCount} IN FLIGHT` : '0 IN FLIGHT'}
+                              </span>
+                            </div>
+                            <div className="text-[10px] font-mono-telemetry text-slate-400">
+                              {activeOngoingCount > 0
+                                ? (beaconEnabled ? 'Ascent Tracking Active' : 'Launch In Flight • Click to Track')
+                                : (beaconEnabled ? 'Active (Pad Standby)' : 'No Launches In Flight • Standby')}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center space-x-1.5">
+                          {beaconEnabled && onOpenRocketTrackerModal && (
+                            <button
+                              onClick={() => {
+                                soundEffects.playTelemetryPing();
+                                setIsSettingsOpen(false);
+                                onOpenRocketTrackerModal();
+                              }}
+                              className="px-2 py-1 rounded text-[10px] font-mono-telemetry font-bold uppercase text-cyan-300 bg-cyan-950/70 border border-cyan-500/40 hover:bg-cyan-900 transition-colors"
+                              title="Switch ongoing launch"
+                            >
+                              CHANGE
+                            </button>
+                          )}
+                          <button
+                            id="settings-toggle-beacon-btn"
+                            onClick={() => {
+                              soundEffects.playTelemetryPing();
+                              if (!beaconEnabled && onOpenRocketTrackerModal) {
+                                setIsSettingsOpen(false);
+                                onOpenRocketTrackerModal();
+                              } else {
+                                onToggleBeacon();
+                              }
+                            }}
+                            className={`px-2.5 py-1 rounded text-xs font-mono-telemetry font-bold uppercase transition-colors ${
+                              beaconEnabled
+                                ? 'bg-cyan-500 text-black shadow-[0_0_8px_rgba(6,182,212,0.3)]'
+                                : 'bg-slate-900 border border-slate-700 text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            {beaconEnabled ? 'ON' : 'OFF'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               )}
-            </button>
+            </div>
           </div>
         </div>
 
@@ -215,6 +386,16 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             Spaceports
           </button>
+        </div>
+
+        {/* Mobile & Tablet Dual Clock Module Row */}
+        <div className="flex lg:hidden items-center justify-center pb-2.5 pt-1.5 border-t border-slate-900/80">
+          <DualClockModule
+            timeMode={timeMode}
+            onTimeModeChange={onTimeModeChange}
+            userLocation={userLocation}
+            compact={true}
+          />
         </div>
       </div>
     </header>

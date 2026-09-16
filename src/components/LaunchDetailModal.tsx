@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { LaunchItem, NotificationSubscription } from '../types';
+import { LaunchItem, NotificationSubscription, TimeDisplayMode, UserGeoLocation } from '../types';
 import {
   X,
   Layers,
@@ -16,26 +16,49 @@ import {
   Activity,
   ChevronRight,
   Sparkles,
+  Camera,
+  Image as ImageIcon,
+  Globe,
 } from 'lucide-react';
 import { notificationManager } from '../services/notificationService';
 import { soundEffects } from '../services/soundEffects';
+import { RocketExplodedView } from './RocketExplodedView';
+import { RocketImageViewer } from './RocketImageViewer';
+import { getRocketVisualDossier } from '../data/rocketVisuals';
+import { formatLaunchTimes } from '../services/geoTimezoneService';
 
 interface LaunchDetailModalProps {
   launch: LaunchItem | null;
   onClose: () => void;
   onSetAsFeatured: (launch: LaunchItem) => void;
+  timeMode?: TimeDisplayMode;
+  onTimeModeChange?: (mode: TimeDisplayMode) => void;
+  userLocation?: UserGeoLocation;
 }
 
-type ModalTab = 'purpose' | 'vehicle' | 'pad' | 'notifications';
+type ModalTab = 'exploded' | 'imagery' | 'vehicle' | 'purpose' | 'pad' | 'notifications';
 
 export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
   launch,
   onClose,
   onSetAsFeatured,
+  timeMode = 'user',
+  onTimeModeChange,
+  userLocation,
 }) => {
-  const [activeTab, setActiveTab] = useState<ModalTab>('purpose');
+  const [activeTab, setActiveTab] = useState<ModalTab>('exploded');
   const [subscription, setSubscription] = useState<NotificationSubscription | null>(null);
   const [countdownString, setCountdownString] = useState<string>('');
+
+  const loc = userLocation || {
+    country: 'Local',
+    countryCode: 'LOC',
+    timezone: 'UTC',
+    source: 'browser' as const,
+    flagEmoji: '📍',
+  };
+  const activeMode: TimeDisplayMode = (timeMode as TimeDisplayMode) || 'user';
+  const formattedTimes = launch ? formatLaunchTimes(launch.net, activeMode, loc) : null;
 
   useEffect(() => {
     if (!launch) return;
@@ -89,17 +112,21 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
     notificationManager.triggerTestNotification(launch);
   };
 
+  const dossier = getRocketVisualDossier(launch.rocket.name, launch.agency.name);
+  const headerImageUrl = launch.imageUrl || dossier.primaryImageUrl;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md overflow-y-auto">
       <div
         className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl border border-cyan-500/40 bg-[#060a12] text-slate-100 shadow-[0_0_60px_rgba(6,182,212,0.15)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header: Mission Banner & Identity */}
+        {/* Header: Mission Banner & Visual Identity */}
         <div className="p-5 sm:p-6 border-b border-slate-800 bg-gradient-to-r from-[#09111f] to-[#060910]">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-start space-x-4">
-              {launch.missionPatchUrl && (
+              {/* Mission Patch / Agency Logo */}
+              {launch.missionPatchUrl ? (
                 <div className="hidden sm:flex shrink-0 w-16 h-16 rounded-xl bg-slate-900/80 border border-cyan-500/30 p-1.5 items-center justify-center overflow-hidden shadow-[0_0_15px_rgba(6,182,212,0.2)]">
                   <img
                     src={launch.missionPatchUrl}
@@ -108,7 +135,12 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
                     className="w-full h-full object-contain"
                   />
                 </div>
+              ) : (
+                <div className="hidden sm:flex shrink-0 w-16 h-16 rounded-xl bg-slate-900/80 border border-cyan-500/30 p-2 items-center justify-center text-2xl shadow-[0_0_15px_rgba(6,182,212,0.2)]">
+                  {launch.agency.logoBadge || '🚀'}
+                </div>
               )}
+
               <div>
                 <div className="flex items-center space-x-2 text-xs font-mono-telemetry text-cyan-400 mb-1">
                   <span>{launch.agency.name}</span>
@@ -121,40 +153,109 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
                   {launch.name}
                 </h2>
                 <div className="flex flex-wrap items-center gap-2 mt-2 text-xs font-mono-telemetry">
-                  <span className="px-2 py-0.5 rounded bg-cyan-950/60 text-cyan-300 border border-cyan-500/30">
+                  <span className="px-2 py-0.5 rounded bg-cyan-950/60 text-cyan-300 border border-cyan-500/30 font-semibold">
                     {countdownString}
                   </span>
-                  <span className="text-slate-400">
-                    NET: {new Date(launch.net).toUTCString()}
-                  </span>
+                  {formattedTimes && (
+                    <div className="flex flex-wrap items-center gap-2 bg-[#040711] px-2.5 py-1 rounded-lg border border-slate-800">
+                      <div className="flex items-center space-x-1.5 text-slate-200 font-semibold">
+                        <Clock className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>{formattedTimes.primaryDate}, {formattedTimes.primaryTime}</span>
+                      </div>
+                      <span className="text-slate-600">|</span>
+                      <span className="text-[11px] text-slate-400">
+                        {timeMode === 'user' ? 'UTC:' : `${loc.countryCode || 'Local'}:`} {formattedTimes.secondaryTime}
+                      </span>
+                      {onTimeModeChange && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEffects.playTelemetryPing();
+                            onTimeModeChange(timeMode === 'utc' ? 'user' : 'utc');
+                          }}
+                          title={`Switch to ${timeMode === 'utc' ? `${loc.country} Local Time` : 'UTC Zulu Time'}`}
+                          className="px-2 py-0.5 rounded bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 hover:text-cyan-200 border border-cyan-500/30 text-[10px] font-bold uppercase transition-colors ml-1"
+                        >
+                          {timeMode === 'utc' ? `→ ${loc.flagEmoji || '📍'} MY TIME` : '→ 🌐 UTC'}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
 
-            <button
-              id="close-modal-btn"
-              onClick={onClose}
-              className="p-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            {/* Top Right: Rocket Photo Thumbnail & Close Button */}
+            <div className="flex items-center space-x-3">
+              <div
+                onClick={() => setActiveTab('imagery')}
+                title="View High-Resolution Rocket Imagery"
+                className="hidden md:flex items-center space-x-2.5 p-1.5 pr-3 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-cyan-500/50 cursor-pointer transition-all group/img"
+              >
+                <div className="w-12 h-12 rounded-lg overflow-hidden border border-slate-700/80 bg-black shrink-0">
+                  <img
+                    src={headerImageUrl}
+                    alt={launch.rocket.name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover group-hover/img:scale-110 transition-transform duration-300"
+                  />
+                </div>
+                <div className="text-left">
+                  <div className="text-[9px] font-mono-telemetry uppercase text-cyan-400 flex items-center space-x-1">
+                    <Camera className="w-3 h-3" />
+                    <span>VEHICLE PHOTO</span>
+                  </div>
+                  <div className="text-xs font-mono-telemetry font-bold text-slate-200 group-hover/img:text-cyan-300 transition-colors">
+                    {launch.rocket.name.split(' ')[0]} {launch.rocket.name.split(' ')[1] || ''}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                id="close-modal-btn"
+                onClick={onClose}
+                className="p-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {/* Modal Tab Navigation */}
           <div className="flex items-center space-x-2 overflow-x-auto mt-5 pt-3 border-t border-slate-800/80 scrollbar-none">
             <button
-              id="modal-tab-purpose"
+              id="modal-tab-exploded"
               onClick={() => {
                 soundEffects.playTelemetryPing();
-                setActiveTab('purpose');
+                setActiveTab('exploded');
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
-                activeTab === 'purpose'
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
+                activeTab === 'exploded'
+                  ? 'bg-cyan-500 text-black font-bold shadow-[0_0_15px_rgba(6,182,212,0.4)]'
+                  : 'text-cyan-400 hover:text-cyan-300 hover:bg-cyan-950/40 border border-cyan-500/30'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Rocket Anatomy (Inside Cutaway)</span>
+              <span className="px-1.5 py-0.2 rounded bg-black/40 text-[9px] font-bold text-cyan-300 border border-cyan-400/40">
+                INTERACTIVE
+              </span>
+            </button>
+
+            <button
+              id="modal-tab-imagery"
+              onClick={() => {
+                soundEffects.playTelemetryPing();
+                setActiveTab('imagery');
+              }}
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
+                activeTab === 'imagery'
                   ? 'bg-cyan-500 text-black font-bold'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
               }`}
             >
-              Mission Purpose
+              <Camera className="w-3.5 h-3.5" />
+              <span>Rocket Photos</span>
             </button>
 
             <button
@@ -170,6 +271,21 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
               }`}
             >
               Rocket Specifications
+            </button>
+
+            <button
+              id="modal-tab-purpose"
+              onClick={() => {
+                soundEffects.playTelemetryPing();
+                setActiveTab('purpose');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
+                activeTab === 'purpose'
+                  ? 'bg-cyan-500 text-black font-bold'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+              }`}
+            >
+              Mission Purpose
             </button>
 
             <button
@@ -207,6 +323,15 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
 
         {/* Modal Scrollable Body */}
         <div className="p-5 sm:p-6 overflow-y-auto space-y-6 flex-1 text-sm">
+          {/* TAB 0: INTERACTIVE EXPLODED BLUEPRINT & CUTAWAY */}
+          {activeTab === 'exploded' && (
+            <RocketExplodedView launch={launch} />
+          )}
+
+          {/* TAB 0.5: HIGH RESOLUTION PHOTOGRAPHY & VEHICLE FEED */}
+          {activeTab === 'imagery' && (
+            <RocketImageViewer launch={launch} />
+          )}
           {/* TAB 1: MISSION PURPOSE & OBJECTIVES */}
           {activeTab === 'purpose' && (
             <div className="space-y-6">
@@ -282,6 +407,44 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
           {/* TAB 2: ROCKET & VEHICLE SPECIFICATIONS */}
           {activeTab === 'vehicle' && (
             <div className="space-y-6">
+              {/* Exploded Cutaway & Imagery Quick-Nav Banner */}
+              <div className="p-4 rounded-xl border border-cyan-500/30 bg-gradient-to-r from-cyan-950/40 via-[#060b18] to-slate-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center space-x-3">
+                  <div className="p-2.5 rounded-lg bg-cyan-500/20 border border-cyan-500/40 text-cyan-400">
+                    <Layers className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h5 className="font-display-telemetry font-bold text-slate-100 text-sm">
+                      Interactive Subsystem Exploded Blueprint
+                    </h5>
+                    <p className="text-xs text-slate-400 font-mono-telemetry">
+                      Inspect separated fairing halves, satellite payload bus, vacuum stage, and octaweb engines.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center space-x-2 shrink-0">
+                  <button
+                    onClick={() => {
+                      soundEffects.playTelemetryPing();
+                      setActiveTab('exploded');
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-cyan-500 text-black font-bold text-xs font-mono-telemetry hover:bg-cyan-400 transition-colors uppercase tracking-wider"
+                  >
+                    Open Exploded View
+                  </button>
+                  <button
+                    onClick={() => {
+                      soundEffects.playTelemetryPing();
+                      setActiveTab('imagery');
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-xs font-mono-telemetry transition-colors uppercase"
+                  >
+                    View Photos
+                  </button>
+                </div>
+              </div>
+
               {/* Top Architecture Summary Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono-telemetry">
                 <div className="p-3 rounded-lg border border-slate-800 bg-[#090d16]">

@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { LaunchItem, FilterAgency, FilterOrbit, FilterStatus, FloatingTrackerSettings } from './types';
+import { LaunchItem, FilterAgency, FilterOrbit, FilterStatus, FloatingTrackerSettings, TimeDisplayMode, UserGeoLocation } from './types';
 import { fetchSpaceLaunches } from './services/launchApi';
 import { notificationManager } from './services/notificationService';
 import { soundEffects } from './services/soundEffects';
+import { geoTimezoneManager } from './services/geoTimezoneService';
 import { Navbar } from './components/Navbar';
 import { HeroCountdown } from './components/HeroCountdown';
 import { FilterBar } from './components/FilterBar';
@@ -11,6 +12,7 @@ import { LaunchDetailModal } from './components/LaunchDetailModal';
 import { WorldPadMap } from './components/WorldPadMap';
 import { NotificationCenterModal } from './components/NotificationCenterModal';
 import { AmbientAscentBeacon } from './components/AmbientAscentBeacon';
+import { OngoingLaunchSelectorModal } from './components/OngoingLaunchSelectorModal';
 import { Radio, RefreshCw, AlertCircle, Sparkles } from 'lucide-react';
 
 export default function App() {
@@ -21,6 +23,23 @@ export default function App() {
   const [isLoadingInitial, setIsLoadingInitial] = useState<boolean>(true);
   const [apiError, setApiError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'manifest' | 'map'>('manifest');
+
+  // Dual Timings: UTC vs IP-detected User Country Location
+  const [timeMode, setTimeMode] = useState<TimeDisplayMode>(() => geoTimezoneManager.getTimeMode());
+  const [userLocation, setUserLocation] = useState<UserGeoLocation>(() => geoTimezoneManager.getLocation());
+
+  useEffect(() => {
+    const unsubMode = geoTimezoneManager.subscribeTimeMode((m) => setTimeMode(m));
+    const unsubLoc = geoTimezoneManager.subscribeLocation((loc) => setUserLocation(loc));
+    return () => {
+      unsubMode();
+      unsubLoc();
+    };
+  }, []);
+
+  const handleTimeModeChange = (mode: TimeDisplayMode) => {
+    geoTimezoneManager.setTimeMode(mode);
+  };
 
   // Featured launch shown in the primary countdown console & tracked by ambient beacon
   const [featuredLaunch, setFeaturedLaunch] = useState<LaunchItem | null>(null);
@@ -33,14 +52,26 @@ export default function App() {
   const [beaconSettings, setBeaconSettings] = useState<FloatingTrackerSettings>(() => {
     try {
       const saved = localStorage.getItem('orbital_tracker_beacon_settings');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        // Clear old mock IDs if present
+        if (parsed.trackedLaunchId && (String(parsed.trackedLaunchId).startsWith('active-') || parsed.trackedLaunchId === 'active-f9-starlink')) {
+          delete parsed.trackedLaunchId;
+          delete parsed.trackedRocketName;
+          delete parsed.trackedMissionName;
+          delete parsed.trackedAgencyName;
+          parsed.initialProgressPercent = 0;
+          parsed.isSimulation = false;
+        }
+        return parsed;
+      }
     } catch (e) {
       console.warn('Could not read beacon settings from localStorage', e);
     }
     return {
-      enabled: true,
+      enabled: false,
       dockPosition: 'bottom-right',
-      rocketIcon: 'starship',
+      rocketIcon: 'falcon',
       flameEffect: true,
       minimized: false,
       showTelemetryPills: true,
@@ -57,6 +88,31 @@ export default function App() {
         console.warn('Could not write beacon settings to localStorage', e);
       }
       return updated;
+    });
+  };
+
+  // Active Ongoing Launch Selector Modal
+  const [isOngoingLaunchModalOpen, setIsOngoingLaunchModalOpen] = useState<boolean>(false);
+
+  const handleSelectTrackedMission = (mission: {
+    id: string;
+    rocketName: string;
+    missionName: string;
+    agencyName: string;
+    initialProgress: number;
+    styleId: any;
+    isSimulation?: boolean;
+  }) => {
+    updateBeaconSettings({
+      enabled: true,
+      trackedLaunchId: mission.id,
+      trackedRocketName: mission.rocketName,
+      trackedMissionName: mission.missionName,
+      trackedAgencyName: mission.agencyName,
+      initialProgressPercent: mission.initialProgress,
+      rocketIcon: mission.styleId || 'falcon',
+      missionStartTimeMs: Date.now() - (mission.initialProgress / 100) * 600 * 1000,
+      isSimulation: mission.isSimulation || false,
     });
   };
 
@@ -220,6 +276,18 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // Real-time in-flight launch count based strictly on live data
+  const activeOngoingCount = launches.filter((l) => {
+    const netTime = new Date(l.net).getTime();
+    const diffMs = Date.now() - netTime;
+    const diffMinutes = diffMs / (60 * 1000);
+    const isExplicit =
+      l.status.code === 'ACTIVE' ||
+      l.status.name?.toLowerCase().includes('in flight') ||
+      l.status.name?.toLowerCase().includes('ongoing');
+    return isExplicit || (diffMinutes >= 0 && diffMinutes <= 15 && l.status.code !== 'SCRUB' && l.status.code !== 'HOLD');
+  }).length;
+
   return (
     <div className="min-h-screen bg-[#05070c] text-slate-100 space-grid-bg selection:bg-cyan-500 selection:text-black">
       {/* Top Mission Control Header */}
@@ -233,10 +301,15 @@ export default function App() {
         onOpenNotifications={() => setIsNotificationModalOpen(true)}
         beaconEnabled={beaconSettings.enabled}
         onToggleBeacon={() => updateBeaconSettings({ enabled: !beaconSettings.enabled })}
+        onOpenRocketTrackerModal={() => setIsOngoingLaunchModalOpen(true)}
+        activeOngoingCount={activeOngoingCount}
+        timeMode={timeMode}
+        onTimeModeChange={handleTimeModeChange}
+        userLocation={userLocation}
       />
 
       {/* Main Container */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-7">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* API Warning / Error banner (e.g. rate limit or offline fallback) */}
         {apiError && (
           <div className="flex items-center justify-between p-3.5 rounded-xl border border-amber-500/40 bg-amber-950/20 text-amber-300 text-xs font-mono-telemetry">
@@ -276,6 +349,9 @@ export default function App() {
               <HeroCountdown
                 launch={featuredLaunch}
                 onSelectLaunch={handleSelectForModal}
+                timeMode={timeMode}
+                onTimeModeChange={handleTimeModeChange}
+                userLocation={userLocation}
               />
             )}
 
@@ -306,6 +382,9 @@ export default function App() {
                         onSelectLaunch={handleSelectForModal}
                         onSetAsFeatured={handleSetAsFeatured}
                         isFeatured={featuredLaunch?.id === launch.id}
+                        timeMode={timeMode}
+                        userLocation={userLocation}
+                        onToggleTimeMode={() => handleTimeModeChange(timeMode === 'utc' ? 'user' : 'utc')}
                       />
                     ))}
                   </div>
@@ -351,6 +430,9 @@ export default function App() {
           launch={selectedLaunchForModal}
           onClose={() => setSelectedLaunchForModal(null)}
           onSetAsFeatured={handleSetAsFeatured}
+          timeMode={timeMode}
+          onTimeModeChange={handleTimeModeChange}
+          userLocation={userLocation}
         />
       )}
 
@@ -368,8 +450,18 @@ export default function App() {
           settings={beaconSettings}
           onUpdateSettings={updateBeaconSettings}
           onSelectLaunch={(l) => setFeaturedLaunch(l)}
+          onOpenSelectorModal={() => setIsOngoingLaunchModalOpen(true)}
         />
       )}
+
+      {/* Ongoing / In-Flight Mission Selector Modal */}
+      <OngoingLaunchSelectorModal
+        isOpen={isOngoingLaunchModalOpen}
+        onClose={() => setIsOngoingLaunchModalOpen(false)}
+        allLaunches={launches}
+        currentTrackedId={beaconSettings.trackedLaunchId}
+        onSelectTrackedMission={handleSelectTrackedMission}
+      />
 
       {/* Aerospace Tactical Footer */}
       <footer className="border-t border-cyan-950/60 bg-[#04060a] py-6 mt-12 text-xs font-mono-telemetry text-slate-500">

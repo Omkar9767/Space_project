@@ -150,5 +150,30 @@ export interface FloatingTrackerSettings {
   minimized: boolean;
   showTelemetryPills: boolean;
   horizontalSide: 'right' | 'left';
+  trackedLaunchId?: string;
+  trackedRocketName?: string;
+  trackedMissionName?: string;
+  trackedAgencyName?: string;
+  initialProgressPercent?: number;
+  missionStartTimeMs?: number;
+  playbackSpeed?: number;
+  isSimulation?: boolean;
+  isStandby?: boolean;
+}
+
+export type TimeDisplayMode = 'user' | 'utc';
+
+export interface UserGeoLocation {
+  ip?: string;
+  country: string;
+  countryCode: string;
+  city?: string;
+  region?: string;
+  timezone: string;
+  timezoneAbbr?: string;
+  flagEmoji?: string;
+  utcOffset?: string;
+  source: 'ip' | 'browser';
+  detectedAt?: string;
 }
 

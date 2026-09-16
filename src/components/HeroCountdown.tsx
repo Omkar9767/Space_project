@@ -1,12 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { LaunchItem } from '../types';
-import { Bell, BellRing, MapPin, Gauge, Shield, ArrowUpRight, Flame, Layers } from 'lucide-react';
+import { LaunchItem, TimeDisplayMode, UserGeoLocation } from '../types';
+import { Bell, BellRing, MapPin, Gauge, Shield, ArrowUpRight, Flame, Layers, Globe, Clock } from 'lucide-react';
 import { notificationManager } from '../services/notificationService';
 import { soundEffects } from '../services/soundEffects';
+import { formatLaunchTimes } from '../services/geoTimezoneService';
 
 interface HeroCountdownProps {
   launch: LaunchItem;
   onSelectLaunch: (launch: LaunchItem) => void;
+  timeMode: TimeDisplayMode;
+  onTimeModeChange: (mode: TimeDisplayMode) => void;
+  userLocation: UserGeoLocation;
 }
 
 interface TimeRemaining {
@@ -18,7 +22,13 @@ interface TimeRemaining {
   totalSeconds: number;
 }
 
-export const HeroCountdown: React.FC<HeroCountdownProps> = ({ launch, onSelectLaunch }) => {
+export const HeroCountdown: React.FC<HeroCountdownProps> = ({
+  launch,
+  onSelectLaunch,
+  timeMode,
+  onTimeModeChange,
+  userLocation,
+}) => {
   const [time, setTime] = useState<TimeRemaining>({
     days: 0,
     hours: 0,
@@ -28,6 +38,8 @@ export const HeroCountdown: React.FC<HeroCountdownProps> = ({ launch, onSelectLa
     totalSeconds: 0,
   });
   const [isSubscribed, setIsSubscribed] = useState<boolean>(false);
+
+  const formattedTimes = formatLaunchTimes(launch.net, timeMode, userLocation);
 
   useEffect(() => {
     setIsSubscribed(notificationManager.isSubscribed(launch.id));
@@ -118,8 +130,9 @@ export const HeroCountdown: React.FC<HeroCountdownProps> = ({ launch, onSelectLa
               <span>WEATHER: {launch.probability}% GO</span>
             </span>
           )}
-          <span className="px-2 py-0.5 rounded border border-slate-800 bg-[#090d16] text-slate-400">
-            ORBIT: <strong className="text-slate-200">{launch.mission.orbit.abbrev}</strong>
+          <span className="px-2 py-0.5 rounded border border-slate-800 bg-[#090d16] text-slate-400 inline-flex items-center space-x-1.5">
+            <span>TARGET ORBIT:</span>
+            <strong className="text-slate-200">{launch.mission.orbit.name} <span className="text-cyan-400">({launch.mission.orbit.abbrev})</span></strong>
           </span>
         </div>
       </div>
@@ -199,14 +212,36 @@ export const HeroCountdown: React.FC<HeroCountdownProps> = ({ launch, onSelectLa
 
         {/* Right: Immersive Countdown Display Console */}
         <div className="lg:col-span-6 flex flex-col items-center justify-center p-4 sm:p-5 rounded-xl border border-cyan-500/20 bg-[#03060c]/80 shadow-inner">
-          <div className="flex items-center justify-between w-full mb-3 px-1">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between w-full mb-3 px-1 gap-2">
             <span className="font-mono-telemetry text-[11px] font-semibold uppercase tracking-widest text-cyan-400 flex items-center space-x-1.5">
               <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
               <span>{time.isPast ? 'MISSION TIME ELAPSED (T+)' : 'TERMINAL COUNTDOWN (T-)'}</span>
             </span>
-            <span className="text-[11px] font-mono-telemetry text-slate-400">
-              NET: {new Date(launch.net).toUTCString().replace('GMT', 'UTC')}
-            </span>
+
+            {/* Dual Time Info & Quick Switcher */}
+            <div className="flex items-center space-x-2 text-[11px] font-mono-telemetry">
+              <div className="text-right">
+                <div className="text-slate-200 font-semibold flex items-center space-x-1 justify-end">
+                  <Clock className="w-3 h-3 text-cyan-400" />
+                  <span>NET: {formattedTimes.primaryDate}, {formattedTimes.primaryTime}</span>
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  {timeMode === 'utc' ? 'Alternative:' : 'UTC Zulu:'} {formattedTimes.secondaryDate}, {formattedTimes.secondaryTime}
+                </div>
+              </div>
+
+              <button
+                id="hero-toggle-time-btn"
+                onClick={() => {
+                  soundEffects.playTelemetryPing();
+                  onTimeModeChange(timeMode === 'utc' ? 'user' : 'utc');
+                }}
+                title={timeMode === 'utc' ? `Switch to ${userLocation.country} local time` : 'Switch to UTC Zulu time'}
+                className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-cyan-500/50 text-[10px] text-cyan-300 font-bold uppercase transition-colors shrink-0"
+              >
+                {timeMode === 'utc' ? `→ ${userLocation.countryCode || 'LOCAL'}` : '→ UTC'}
+              </button>
+            </div>
           </div>
 
           {/* Big Digital Countdown Clock */}
@@ -267,9 +302,10 @@ export const HeroCountdown: React.FC<HeroCountdownProps> = ({ launch, onSelectLa
             <button
               id={`view-specs-${launch.id}`}
               onClick={() => onSelectLaunch(launch)}
-              className="w-full sm:w-auto flex items-center justify-center space-x-1.5 py-2.5 px-4 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-mono-telemetry uppercase tracking-wider transition-colors"
+              className="w-full sm:w-auto flex items-center justify-center space-x-1.5 py-2.5 px-4 rounded-lg border border-cyan-500/40 bg-slate-900/90 hover:bg-slate-800 text-slate-200 text-xs font-mono-telemetry uppercase tracking-wider transition-colors shadow-[0_0_15px_rgba(6,182,212,0.15)]"
             >
-              <span>MISSION DOSSIER & SPECS</span>
+              <Layers className="w-3.5 h-3.5 text-cyan-400" />
+              <span>EXPLODED BLUEPRINT & SPECS</span>
               <ArrowUpRight className="w-3.5 h-3.5 text-cyan-400" />
             </button>
           </div>
