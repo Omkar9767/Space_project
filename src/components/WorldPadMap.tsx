@@ -1,6 +1,33 @@
-import React, { useState } from 'react';
-import { LaunchItem, LaunchPad } from '../types';
-import { MapPin, Navigation, Compass, Calendar, ArrowRight, ShieldCheck, Radio } from 'lucide-react';
+import React, { useState, useMemo, useRef } from 'react';
+import { LaunchItem } from '../types';
+import {
+  GLOBAL_SPACEPORTS,
+  SpaceportData,
+  SpaceportRegion,
+} from '../data/spaceports';
+import {
+  WORLD_NATURAL_EARTH,
+  geoToMapCoords,
+  mapCoordsToGeo,
+  formatTelemetryGeo,
+  generateAzimuthWedge,
+} from '../data/worldMapData';
+import {
+  MapPin,
+  Navigation,
+  Compass,
+  Calendar,
+  ArrowRight,
+  Radio,
+  Search,
+  Crosshair,
+  Layers,
+  Sparkles,
+  Clock,
+  X,
+  Rocket,
+  ExternalLink,
+} from 'lucide-react';
 import { soundEffects } from '../services/soundEffects';
 
 interface WorldPadMapProps {
@@ -8,345 +35,696 @@ interface WorldPadMapProps {
   onSelectLaunch: (launch: LaunchItem) => void;
 }
 
-interface PadInfo extends LaunchPad {
-  countryFlag: string;
-  operator: string;
-  primaryRockets: string[];
-  launchesFromPad: LaunchItem[];
-}
-
 export const WorldPadMap: React.FC<WorldPadMapProps> = ({ launches, onSelectLaunch }) => {
   const [selectedPadId, setSelectedPadId] = useState<string>('slc-40-ccafs');
+  // Track which port has its on-map info card open (only shown when a specific port is clicked)
+  const [clickedPadId, setClickedPadId] = useState<string | null>(null);
+  const [selectedRegion, setSelectedRegion] = useState<SpaceportRegion>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [showAzimuthCorridor, setShowAzimuthCorridor] = useState<boolean>(true);
+  const [hoveredCoords, setHoveredCoords] = useState<{ lat: number; lon: number } | null>(null);
 
-  // Key global spaceports data
-  const pads: PadInfo[] = [
-    {
-      id: 'ksc-lc-39a',
-      name: 'Kennedy Space Center (LC-39A / 39B)',
-      locationName: 'Merritt Island, Florida, USA',
-      country: 'USA',
-      countryFlag: '🇺🇸',
-      latitude: 28.6083,
-      longitude: -80.6044,
-      totalLaunches: 174,
-      operator: 'NASA / Space Force / SpaceX',
-      primaryRockets: ['Falcon 9', 'Falcon Heavy', 'SLS Block 1', 'Starship (under construction)'],
-      launchesFromPad: launches.filter((l) => l.pad.id.includes('39') || l.pad.locationName.includes('Kennedy')),
-    },
-    {
-      id: 'slc-40-ccafs',
-      name: 'Cape Canaveral SFS (SLC-40 / 41 / LC-36)',
-      locationName: 'Cape Canaveral, Florida, USA',
-      country: 'USA',
-      countryFlag: '🇺🇸',
-      latitude: 28.5619,
-      longitude: -80.5772,
-      totalLaunches: 450,
-      operator: 'USSF / SpaceX / ULA / Blue Origin',
-      primaryRockets: ['Falcon 9', 'Vulcan Centaur', 'New Glenn', 'Atlas V'],
-      launchesFromPad: launches.filter(
-        (l) => l.pad.locationName.includes('Cape Canaveral') || l.pad.name.includes('SLC') || l.pad.name.includes('LC-36')
-      ),
-    },
-    {
-      id: 'starbase-boca-chica',
-      name: 'Starbase Boca Chica (OLM-1 / OLM-2)',
-      locationName: 'Brownsville, Texas, USA',
-      country: 'USA',
-      countryFlag: '🇺🇸',
-      latitude: 25.9972,
-      longitude: -97.1561,
-      totalLaunches: 7,
-      operator: 'SpaceX Commercial Spaceport',
-      primaryRockets: ['Starship', 'Super Heavy Booster'],
-      launchesFromPad: launches.filter((l) => l.pad.locationName.includes('Starbase') || l.rocket.name.includes('Starship')),
-    },
-    {
-      id: 'vandenberg-slc-4e',
-      name: 'Vandenberg Space Force Base (SLC-4E)',
-      locationName: 'Santa Barbara County, California, USA',
-      country: 'USA',
-      countryFlag: '🇺🇸',
-      latitude: 34.632,
-      longitude: -120.611,
-      totalLaunches: 210,
-      operator: 'USSF / SpaceX / Firefly',
-      primaryRockets: ['Falcon 9 (Polar)', 'Alpha'],
-      launchesFromPad: launches.filter((l) => l.pad.locationName.includes('Vandenberg')),
-    },
-    {
-      id: 'kourou-csg',
-      name: 'Guiana Space Centre (CSG / ELA-4)',
-      locationName: 'Kourou, French Guiana',
-      country: 'France / EU',
-      countryFlag: '🇪🇺',
-      latitude: 5.236,
-      longitude: -52.768,
-      totalLaunches: 312,
-      operator: 'CNES / European Space Agency / Arianespace',
-      primaryRockets: ['Ariane 6', 'Vega-C'],
-      launchesFromPad: launches.filter((l) => l.pad.country.includes('France') || l.pad.locationName.includes('Kourou')),
-    },
-    {
-      id: 'sriharikota-sdsc',
-      name: 'Satish Dhawan Space Centre (SDSC-SHAR)',
-      locationName: 'Sriharikota, Andhra Pradesh, India',
-      country: 'India',
-      countryFlag: '🇮🇳',
-      latitude: 13.7199,
-      longitude: 80.2305,
-      totalLaunches: 98,
-      operator: 'ISRO (Indian Space Research Organisation)',
-      primaryRockets: ['LVM3 / HLVM3', 'PSLV', 'GSLV', 'SSLV'],
-      launchesFromPad: launches.filter((l) => l.pad.country.includes('India') || l.pad.locationName.includes('Sriharikota')),
-    },
-    {
-      id: 'tanegashima-tsc',
-      name: 'Tanegashima Space Center (Yoshinobu LP)',
-      locationName: 'Kagoshima, Japan',
-      country: 'Japan',
-      countryFlag: '🇯🇵',
-      latitude: 30.4007,
-      longitude: 130.9756,
-      totalLaunches: 85,
-      operator: 'JAXA (Japan Aerospace Exploration Agency)',
-      primaryRockets: ['H3 Launch Vehicle', 'H-IIA', 'Epsilon S'],
-      launchesFromPad: launches.filter((l) => l.pad.country.includes('Japan') || l.pad.locationName.includes('Tanegashima')),
-    },
-    {
-      id: 'mahia-lc1',
-      name: 'Rocket Lab Launch Complex 1',
-      locationName: 'Mahia Peninsula, Hawke’s Bay, New Zealand',
-      country: 'New Zealand',
-      countryFlag: '🇳🇿',
-      latitude: -39.2608,
-      longitude: 177.8658,
-      totalLaunches: 45,
-      operator: 'Rocket Lab Global',
-      primaryRockets: ['Electron', 'HASTE Suborbital Testbed'],
-      launchesFromPad: launches.filter((l) => l.pad.country.includes('New Zealand') || l.pad.locationName.includes('Mahia')),
-    },
-    {
-      id: 'wenchang-sls',
-      name: 'Wenchang Space Launch Site (LC-101 / 201)',
-      locationName: 'Hainan Island, China',
-      country: 'China',
-      countryFlag: '🇨🇳',
-      latitude: 19.6145,
-      longitude: 110.9511,
-      totalLaunches: 32,
-      operator: 'China National Space Administration (CNSA)',
-      primaryRockets: ['Long March 5 / 5B', 'Long March 7', 'Long March 8'],
-      launchesFromPad: launches.filter((l) => l.pad.country.includes('China') || l.pad.locationName.includes('Wenchang')),
-    },
-    {
-      id: 'baikonur-cosmodrome',
-      name: 'Baikonur Cosmodrome (Site 31/6)',
-      locationName: 'Kyzylorda Region, Kazakhstan',
-      country: 'Kazakhstan',
-      countryFlag: '🇰🇿',
-      latitude: 45.9965,
-      longitude: 63.5641,
-      totalLaunches: 1540,
-      operator: 'Roscosmos State Corporation',
-      primaryRockets: ['Soyuz 2.1a', 'Soyuz 2.1b', 'Proton-M'],
-      launchesFromPad: launches.filter((l) => l.pad.locationName.includes('Baikonur') || l.pad.country.includes('Kazakhstan')),
-    },
-  ];
+  const mapContainerRef = useRef<HTMLDivElement>(null);
 
-  const selectedPad = pads.find((p) => p.id === selectedPadId) || pads[0];
+  // Match live upcoming launches from LL2 API to respective spaceports
+  const spaceportsWithLaunches = useMemo(() => {
+    return GLOBAL_SPACEPORTS.map((spaceport) => {
+      const matchedLaunches = launches.filter((launch) => {
+        // 1. Precise geodetic distance match (within ~65km / 0.6 degrees)
+        if (launch.pad.latitude && launch.pad.longitude) {
+          const latDiff = Math.abs(launch.pad.latitude - spaceport.latitude);
+          const lonDiff = Math.abs(launch.pad.longitude - spaceport.longitude);
+          if (latDiff < 0.6 && lonDiff < 0.6) {
+            return true;
+          }
+        }
 
-  // Convert lat/long to percentage coordinate on 2D map projection
-  // Longitude: -180 to +180 -> 0% to 100%
-  // Latitude: +85 to -85 -> 0% to 100%
-  const getCoordsPercentage = (lat: number, lng: number) => {
-    const x = ((lng + 180) / 360) * 100;
-    const y = ((90 - lat) / 180) * 100;
-    return { x, y };
-  };
+        // 2. Keyword matching fallback
+        const padText = `${launch.pad.name} ${launch.pad.locationName} ${launch.pad.country}`.toLowerCase();
+        const portName = spaceport.shortName.toLowerCase();
+        const locName = spaceport.locationName.toLowerCase();
 
-  const handlePadClick = (padId: string) => {
+        if (spaceport.id.includes('ksc') && (padText.includes('kennedy') || padText.includes('39a') || padText.includes('39b'))) return true;
+        if (spaceport.id.includes('slc-40') && (padText.includes('canaveral') || padText.includes('slc-40') || padText.includes('slc-41') || padText.includes('lc-36'))) return true;
+        if (spaceport.id.includes('starbase') && (padText.includes('starbase') || padText.includes('boca chica'))) return true;
+        if (spaceport.id.includes('vandenberg') && padText.includes('vandenberg')) return true;
+        if (spaceport.id.includes('kourou') && (padText.includes('kourou') || padText.includes('guiana'))) return true;
+        if (spaceport.id.includes('sriharikota') && (padText.includes('sriharikota') || padText.includes('satish'))) return true;
+        if (spaceport.id.includes('tanegashima') && padText.includes('tanegashima')) return true;
+        if (spaceport.id.includes('mahia') && (padText.includes('mahia') || padText.includes('rocket lab'))) return true;
+        if (spaceport.id.includes('wenchang') && (padText.includes('wenchang') || padText.includes('hainan'))) return true;
+        if (spaceport.id.includes('baikonur') && padText.includes('baikonur')) return true;
+        if (spaceport.id.includes('wallops') && padText.includes('wallops')) return true;
+        if (spaceport.id.includes('plesetsk') && padText.includes('plesetsk')) return true;
+        if (spaceport.id.includes('vostochny') && padText.includes('vostochny')) return true;
+        if (spaceport.id.includes('naro') && padText.includes('naro')) return true;
+        if (spaceport.id.includes('palmachim') && padText.includes('palmachim')) return true;
+
+        return padText.includes(portName) || padText.includes(locName);
+      });
+
+      return {
+        ...spaceport,
+        launchesFromPad: matchedLaunches,
+      };
+    });
+  }, [launches]);
+
+  // Filter spaceports by region and search text
+  const filteredSpaceports = useMemo(() => {
+    return spaceportsWithLaunches.filter((port) => {
+      if (selectedRegion !== 'ALL' && port.region !== selectedRegion) {
+        return false;
+      }
+      if (searchQuery.trim()) {
+        const query = searchQuery.toLowerCase();
+        const matchName = port.name.toLowerCase().includes(query);
+        const matchCountry = port.country.toLowerCase().includes(query);
+        const matchLoc = port.locationName.toLowerCase().includes(query);
+        const matchRockets = port.primaryRockets.some((r) => r.toLowerCase().includes(query));
+        const matchOperator = port.operator.toLowerCase().includes(query);
+        return matchName || matchCountry || matchLoc || matchRockets || matchOperator;
+      }
+      return true;
+    });
+  }, [spaceportsWithLaunches, selectedRegion, searchQuery]);
+
+  const selectedPad = useMemo(() => {
+    return (
+      spaceportsWithLaunches.find((p) => p.id === selectedPadId) ||
+      spaceportsWithLaunches[0]
+    );
+  }, [spaceportsWithLaunches, selectedPadId]);
+
+  // When a user clicks a spaceport pin, show that specific port's info
+  const handlePadClick = (e: React.MouseEvent, padId: string) => {
+    e.stopPropagation();
     soundEffects.playTelemetryPing();
     setSelectedPadId(padId);
+    setClickedPadId(padId);
+  };
+
+  // Clicking on map background dismisses active popup callout
+  const handleMapBackgroundClick = () => {
+    if (clickedPadId) {
+      setClickedPadId(null);
+    }
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const xPct = ((e.clientX - rect.left) / rect.width) * 100;
+    const yPct = ((e.clientY - rect.top) / rect.height) * 100;
+    const geo = mapCoordsToGeo(xPct, yPct);
+    setHoveredCoords(geo);
+  };
+
+  const handleMouseLeave = () => {
+    setHoveredCoords(null);
+  };
+
+  // Calculate coordinates of currently selected pad
+  const selectedCoords = useMemo(() => {
+    return geoToMapCoords(selectedPad.latitude, selectedPad.longitude);
+  }, [selectedPad]);
+
+  // Generate azimuth wedge corridor for selected pad
+  const azimuthWedgePath = useMemo(() => {
+    if (!showAzimuthCorridor) return null;
+    return generateAzimuthWedge(
+      selectedPad.latitude,
+      selectedPad.longitude,
+      selectedPad.azimuthRangeDeg[0],
+      selectedPad.azimuthRangeDeg[1],
+      70
+    );
+  }, [selectedPad, showAzimuthCorridor]);
+
+  const totalUpcomingCount = useMemo(() => {
+    return spaceportsWithLaunches.reduce((acc, p) => acc + p.launchesFromPad.length, 0);
+  }, [spaceportsWithLaunches]);
+
+  const scrollToDossier = () => {
+    const el = document.getElementById('spaceport-dossier-panel');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
   };
 
   return (
     <div className="space-y-6">
-      {/* Header telemetry info */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-slate-800 bg-[#080c14]">
+      {/* 1. Header telemetry & Radar Controls */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 rounded-2xl border border-cyan-950/70 bg-[#060913] shadow-lg">
         <div>
-          <h2 className="font-display-telemetry text-lg font-bold text-slate-100 flex items-center space-x-2">
-            <Navigation className="w-5 h-5 text-cyan-400" />
-            <span>GLOBAL SPACEPORT RADAR & LAUNCH COMPLEX TRACKER</span>
+          <div className="flex items-center space-x-2 text-cyan-400 text-xs font-mono-telemetry uppercase tracking-wider mb-1">
+            <Navigation className="w-4 h-4 text-cyan-400 animate-pulse" />
+            <span>GEODETIC CARTOGRAPHY & RADAR NETWORK</span>
+          </div>
+          <h2 className="font-display-telemetry text-xl sm:text-2xl font-bold text-slate-100 flex items-center space-x-2.5">
+            <span>GLOBAL SPACEPORT RADAR CONSOLE</span>
           </h2>
-          <p className="text-xs font-mono-telemetry text-slate-400 mt-0.5">
-            Active orbital pads, coastal azimuth flight corridors, and geographic telemetry tracking.
+          <p className="text-xs font-mono-telemetry text-slate-400 mt-1 max-w-2xl">
+            Accurate Natural Earth cartography across {GLOBAL_SPACEPORTS.length} world spaceports. Click any spaceport pin to inspect telemetry, vehicles, and orbital launch corridors.
           </p>
         </div>
-        <div className="flex items-center space-x-2 text-xs font-mono-telemetry">
-          <span className="flex items-center space-x-1.5 px-2.5 py-1 rounded bg-cyan-950/40 border border-cyan-500/30 text-cyan-400">
-            <Radio className="w-3.5 h-3.5 animate-pulse text-cyan-400" />
-            <span>10 SPACEPORTS TRACKED</span>
-          </span>
+
+        {/* Global Telemetry Counters */}
+        <div className="flex flex-wrap items-center gap-2 text-xs font-mono-telemetry">
+          <div className="flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-[#04060b] border border-cyan-900/50">
+            <Radio className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+            <span className="text-slate-400">TRACKED:</span>
+            <span className="font-bold text-cyan-300">{GLOBAL_SPACEPORTS.length} SPACEPORTS</span>
+          </div>
+
+          <div className="flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-[#04060b] border border-emerald-900/50">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+            <span className="text-slate-400">ACTIVE MISSIONS:</span>
+            <span className="font-bold text-emerald-400">{totalUpcomingCount} SCHEDULED</span>
+          </div>
+
+          <button
+            onClick={() => setShowAzimuthCorridor(!showAzimuthCorridor)}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-mono-telemetry transition-colors border ${
+              showAzimuthCorridor
+                ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
+                : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>AZIMUTH CONES: {showAzimuthCorridor ? 'ON' : 'OFF'}</span>
+          </button>
         </div>
       </div>
 
-      {/* World Map Graphical Projection Canvas */}
-      <div className="relative w-full aspect-[2/1] sm:aspect-[2.3/1] rounded-2xl border border-cyan-500/30 bg-[#03060d] overflow-hidden shadow-[0_0_40px_rgba(6,182,212,0.08)]">
-        {/* World Map Stylized SVG Vectors & Grid Lines */}
+      {/* 2. Geographically Accurate World Radar Map */}
+      <div
+        ref={mapContainerRef}
+        onClick={handleMapBackgroundClick}
+        className="relative w-full aspect-[2/1] rounded-2xl border border-cyan-500/30 bg-[#02050b] overflow-hidden shadow-[0_0_50px_rgba(6,182,212,0.08)] select-none"
+      >
+        {/* Real-time Cursor Coordinates HUD (Top Right) */}
+        <div className="absolute top-3 right-3 z-30 flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-[#050914]/90 border border-cyan-500/40 backdrop-blur-md text-[11px] font-mono-telemetry text-slate-300 pointer-events-none shadow-md">
+          <Crosshair className="w-3.5 h-3.5 text-cyan-400 animate-spin" />
+          <span className="text-slate-400">COORDS:</span>
+          <span className="font-bold text-cyan-300">
+            {hoveredCoords
+              ? formatTelemetryGeo(hoveredCoords.lat, hoveredCoords.lon)
+              : formatTelemetryGeo(selectedPad.latitude, selectedPad.longitude)}
+          </span>
+        </div>
+
+        {/* Projection Reference Watermark & Legend (Top Left) */}
+        <div className="absolute top-3 left-3 z-30 hidden sm:flex items-center space-x-2 px-2.5 py-1 rounded bg-[#04060c]/85 border border-slate-800 text-[10px] font-mono-telemetry text-slate-400 pointer-events-none">
+          <span className="text-cyan-400 font-bold">NATURAL EARTH WGS-84</span>
+          <span>•</span>
+          <span>PLATE CARRÉE EQUIRECTANGULAR</span>
+        </div>
+
+        {/* SVG Vector Ocean, Natural Earth Landmasses, and Grid Lines */}
         <svg
           viewBox="0 0 1000 500"
-          className="absolute inset-0 w-full h-full opacity-35 pointer-events-none"
+          className="absolute inset-0 w-full h-full cursor-crosshair"
           xmlns="http://www.w3.org/2000/svg"
+          onMouseMove={handleMouseMove}
+          onMouseLeave={handleMouseLeave}
         >
-          {/* Latitude & Longitude Coordinate Grids */}
-          <line x1="0" y1="250" x2="1000" y2="250" stroke="#0ea5e9" strokeWidth="1" strokeDasharray="4 4" opacity="0.4" />
-          <line x1="500" y1="0" x2="500" y2="500" stroke="#0ea5e9" strokeWidth="1" strokeDasharray="4 4" opacity="0.4" />
-          <line x1="0" y1="125" x2="1000" y2="125" stroke="#0ea5e9" strokeWidth="0.5" strokeDasharray="2 4" opacity="0.2" />
-          <line x1="0" y1="375" x2="1000" y2="375" stroke="#0ea5e9" strokeWidth="0.5" strokeDasharray="2 4" opacity="0.2" />
-          <line x1="250" y1="0" x2="250" y2="500" stroke="#0ea5e9" strokeWidth="0.5" strokeDasharray="2 4" opacity="0.2" />
-          <line x1="750" y1="0" x2="750" y2="500" stroke="#0ea5e9" strokeWidth="0.5" strokeDasharray="2 4" opacity="0.2" />
+          <defs>
+            {/* Azimuth launch corridor gradient */}
+            <linearGradient id="azimuthGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.5" />
+              <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.05" />
+            </linearGradient>
 
-          {/* Simplified Continental Outlines */}
-          {/* North America */}
-          <path
-            d="M 120 70 L 220 70 L 250 110 L 270 170 L 240 220 L 190 260 L 150 210 L 110 160 Z"
-            fill="rgba(14, 165, 233, 0.08)"
-            stroke="#0284c7"
-            strokeWidth="0.8"
+            {/* Ocean subtle pattern */}
+            <pattern id="oceanGrid" width="50" height="50" patternUnits="userSpaceOnUse">
+              <circle cx="25" cy="25" r="0.5" fill="#0ea5e9" opacity="0.12" />
+            </pattern>
+          </defs>
+
+          {/* Ocean Background Layer */}
+          <rect width="1000" height="500" fill="#020713" />
+          <rect width="1000" height="500" fill="url(#oceanGrid)" />
+
+          {/* Graticule Grid Lines (Every 30 degrees = 83.33px) */}
+          {[0, 83.3, 166.7, 250, 333.3, 416.7, 500, 583.3, 666.7, 750, 833.3, 916.7, 1000].map((x, i) => (
+            <line
+              key={`lon-${i}`}
+              x1={x}
+              y1={0}
+              x2={x}
+              y2={500}
+              stroke="#082f49"
+              strokeWidth={x === 500 ? '1' : '0.5'}
+              strokeDasharray={x === 500 ? 'none' : '3 3'}
+              opacity={x === 500 ? '0.7' : '0.3'}
+            />
+          ))}
+
+          {[83.3, 166.7, 250, 333.3, 416.7].map((y, i) => (
+            <line
+              key={`lat-${i}`}
+              x1={0}
+              y1={y}
+              x2={1000}
+              y2={y}
+              stroke="#082f49"
+              strokeWidth={y === 250 ? '1' : '0.5'}
+              strokeDasharray={y === 250 ? 'none' : '3 3'}
+              opacity={y === 250 ? '0.8' : '0.3'}
+            />
+          ))}
+
+          {/* Equator (0° Latitude) glowing cyan line with label */}
+          <line
+            x1={0}
+            y1={250}
+            x2={1000}
+            y2={250}
+            stroke="#06b6d4"
+            strokeWidth="1.2"
+            opacity="0.65"
           />
-          {/* South America */}
-          <path
-            d="M 270 260 L 350 280 L 370 340 L 310 440 L 260 410 L 240 310 Z"
-            fill="rgba(14, 165, 233, 0.08)"
-            stroke="#0284c7"
-            strokeWidth="0.8"
+          <text
+            x={15}
+            y={246}
+            fill="#06b6d4"
+            fontSize="8"
+            fontFamily="monospace"
+            letterSpacing="1"
+            opacity="0.8"
+          >
+            0° EQUATORIAL PLANE
+          </text>
+
+          {/* Tropic of Cancer (23.44° N -> y = 184.9) */}
+          <line
+            x1={0}
+            y1={184.9}
+            x2={1000}
+            y2={184.9}
+            stroke="#0ea5e9"
+            strokeWidth="0.6"
+            strokeDasharray="4 4"
+            opacity="0.3"
           />
-          {/* Europe */}
-          <path
-            d="M 470 90 L 560 90 L 570 150 L 520 180 L 460 170 L 450 120 Z"
-            fill="rgba(14, 165, 233, 0.08)"
-            stroke="#0284c7"
-            strokeWidth="0.8"
+          <text
+            x={920}
+            y={182}
+            fill="#0ea5e9"
+            fontSize="7"
+            fontFamily="monospace"
+            opacity="0.5"
+          >
+            23.4° N TROPIC
+          </text>
+
+          {/* Tropic of Capricorn (23.44° S -> y = 315.1) */}
+          <line
+            x1={0}
+            y1={315.1}
+            x2={1000}
+            y2={315.1}
+            stroke="#0ea5e9"
+            strokeWidth="0.6"
+            strokeDasharray="4 4"
+            opacity="0.3"
           />
-          {/* Africa */}
-          <path
-            d="M 470 190 L 560 190 L 590 270 L 530 380 L 480 340 L 440 240 Z"
-            fill="rgba(14, 165, 233, 0.08)"
-            stroke="#0284c7"
-            strokeWidth="0.8"
+          <text
+            x={920}
+            y={312}
+            fill="#0ea5e9"
+            fontSize="7"
+            fontFamily="monospace"
+            opacity="0.5"
+          >
+            23.4° S TROPIC
+          </text>
+
+          {/* 100% Cartographically Accurate Natural Earth Landmasses */}
+          <g id="natural-earth-land">
+            <path
+              d={WORLD_NATURAL_EARTH.land}
+              fill="#061224"
+              stroke="#0284c7"
+              strokeWidth="0.8"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              opacity="0.95"
+            />
+          </g>
+
+          {/* International Sovereign Borders */}
+          <g id="natural-earth-borders">
+            <path
+              d={WORLD_NATURAL_EARTH.borders}
+              fill="none"
+              stroke="#0c4a6e"
+              strokeWidth="0.5"
+              strokeDasharray="2 2"
+              opacity="0.65"
+            />
+          </g>
+
+          {/* Launch Azimuth Corridor Wedge for selected pad */}
+          {azimuthWedgePath && (
+            <g id="azimuth-corridor-layer">
+              <path
+                d={azimuthWedgePath}
+                fill="url(#azimuthGradient)"
+                stroke="#06b6d4"
+                strokeWidth="1"
+                strokeDasharray="3 3"
+                opacity="0.85"
+              />
+              <circle
+                cx={selectedCoords.x}
+                cy={selectedCoords.y}
+                r="70"
+                fill="none"
+                stroke="#06b6d4"
+                strokeWidth="0.5"
+                strokeDasharray="2 4"
+                opacity="0.4"
+              />
+            </g>
+          )}
+
+          {/* Range rings around selected pad */}
+          <circle
+            cx={selectedCoords.x}
+            cy={selectedCoords.y}
+            r="16"
+            fill="none"
+            stroke="#22d3ee"
+            strokeWidth="1"
+            opacity="0.75"
           />
-          {/* Asia */}
-          <path
-            d="M 580 80 L 860 80 L 880 180 L 790 270 L 700 280 L 640 200 L 580 160 Z"
-            fill="rgba(14, 165, 233, 0.08)"
-            stroke="#0284c7"
-            strokeWidth="0.8"
-          />
-          {/* Australia & NZ */}
-          <path
-            d="M 770 320 L 870 320 L 890 390 L 800 410 L 750 360 Z"
-            fill="rgba(14, 165, 233, 0.08)"
-            stroke="#0284c7"
-            strokeWidth="0.8"
-          />
-          <path
-            d="M 910 410 L 930 410 L 920 440 L 905 430 Z"
-            fill="rgba(14, 165, 233, 0.08)"
-            stroke="#0284c7"
-            strokeWidth="0.8"
+          <circle
+            cx={selectedCoords.x}
+            cy={selectedCoords.y}
+            r="32"
+            fill="none"
+            stroke="#0891b2"
+            strokeWidth="0.5"
+            strokeDasharray="2 2"
+            opacity="0.4"
           />
         </svg>
 
-        {/* Radar concentric sweep overlay */}
-        <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_center,transparent_40%,rgba(5,10,20,0.85)_100%)]" />
+        {/* Atmospheric vignette border overlay */}
+        <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_center,transparent_60%,rgba(2,6,15,0.85)_100%)]" />
 
-        {/* Global Spaceport Interactive Blips */}
-        {pads.map((pad) => {
-          const { x, y } = getCoordsPercentage(pad.latitude, pad.longitude);
+        {/* Spaceport Interactive Pins (No tooltips on hover - Info ONLY shows when clicked) */}
+        {filteredSpaceports.map((pad) => {
+          const { xPct, yPct } = geoToMapCoords(pad.latitude, pad.longitude);
           const isSelected = selectedPadId === pad.id;
+          const isClickedCardOpen = clickedPadId === pad.id;
           const hasLaunches = pad.launchesFromPad.length > 0;
+
+          // Compute smart placement for the clicked port popover so it never clips off-screen
+          const isFarRight = xPct > 68;
+          const isFarLeft = xPct < 32;
+          const isTopHalf = yPct < 42;
+
+          let calloutPlacementClasses = 'bottom-full mb-3.5 left-1/2 -translate-x-1/2';
+          if (isFarRight && !isTopHalf) {
+            calloutPlacementClasses = 'bottom-full mb-3.5 right-0 translate-x-3';
+          } else if (isFarRight && isTopHalf) {
+            calloutPlacementClasses = 'top-full mt-3.5 right-0 translate-x-3';
+          } else if (isFarLeft && !isTopHalf) {
+            calloutPlacementClasses = 'bottom-full mb-3.5 left-0 -translate-x-3';
+          } else if (isFarLeft && isTopHalf) {
+            calloutPlacementClasses = 'top-full mt-3.5 left-0 -translate-x-3';
+          } else if (isTopHalf) {
+            calloutPlacementClasses = 'top-full mt-3.5 left-1/2 -translate-x-1/2';
+          }
 
           return (
             <div
               key={pad.id}
-              style={{ left: `${x}%`, top: `${y}%` }}
-              className="absolute -translate-x-1/2 -translate-y-1/2 z-20 cursor-pointer group"
-              onClick={() => handlePadClick(pad.id)}
+              style={{ left: `${xPct}%`, top: `${yPct}%` }}
+              className={`absolute -translate-x-1/2 -translate-y-1/2 ${isClickedCardOpen ? 'z-50' : isSelected ? 'z-30' : 'z-20'}`}
             >
-              {/* Animated Radar Pulse when pad has upcoming mission */}
+              {/* Radar Ping Ripple when pad has imminent active missions */}
               {hasLaunches && (
-                <span className="absolute -inset-2 rounded-full bg-cyan-400/20 animate-ping" />
+                <span className="absolute -inset-2.5 rounded-full bg-emerald-400/25 animate-ping pointer-events-none" />
               )}
 
-              {/* Pin Dot */}
-              <div
-                className={`relative flex items-center justify-center w-5 h-5 rounded-full border transition-all ${
+              {/* Pin marker icon - Click to show port info. Hover has NO info popup */}
+              <button
+                type="button"
+                onClick={(e) => handlePadClick(e, pad.id)}
+                title={pad.name}
+                className={`relative flex items-center justify-center rounded-full transition-all duration-150 cursor-pointer focus:outline-none ${
                   isSelected
-                    ? 'w-7 h-7 bg-cyan-500 border-white text-black shadow-[0_0_20px_rgba(6,182,212,0.8)] scale-110'
+                    ? 'w-7 h-7 bg-cyan-400 border-2 border-white text-black shadow-[0_0_25px_rgba(6,182,212,1)] scale-110'
                     : hasLaunches
-                    ? 'bg-cyan-950 border-cyan-400 text-cyan-300 hover:scale-125'
-                    : 'bg-slate-900 border-slate-600 text-slate-400 hover:scale-125'
+                    ? 'w-5 h-5 bg-emerald-950 border border-emerald-400 text-emerald-300 hover:scale-125 hover:border-white shadow-[0_0_15px_rgba(52,211,153,0.5)]'
+                    : 'w-4 h-4 bg-[#091122] border border-cyan-600/70 text-cyan-400 hover:scale-125 hover:border-cyan-200'
                 }`}
               >
-                <MapPin className="w-3 h-3" />
-              </div>
+                <MapPin className={isSelected ? 'w-3.5 h-3.5' : 'w-2.5 h-2.5'} />
+              </button>
 
-              {/* Tooltip on hover */}
-              <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover:flex flex-col items-center z-30 whitespace-nowrap">
-                <div className="px-2 py-1 rounded bg-[#090d16] border border-cyan-500/40 text-[10px] font-mono-telemetry text-slate-200 shadow-lg">
-                  <div className="font-bold text-cyan-400">{pad.name}</div>
-                  <div className="text-[9px] text-slate-400">
-                    {pad.launchesFromPad.length} Active Missions Scheduled
+              {/* ONLY SHOW PORT INFO WHEN A SPECIFIC PORT IS CLICKED */}
+              {isClickedCardOpen && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className={`absolute ${calloutPlacementClasses} w-72 sm:w-80 p-3.5 rounded-xl bg-[#040814]/98 border-2 border-cyan-400 shadow-[0_0_35px_rgba(6,182,212,0.4)] backdrop-blur-xl text-slate-100 z-50 animate-in fade-in zoom-in-95 duration-150`}
+                >
+                  {/* Header: Flag, Name, Close button */}
+                  <div className="flex items-start justify-between gap-2 border-b border-cyan-900/60 pb-2 mb-2.5">
+                    <div className="flex items-start space-x-2 min-w-0">
+                      <span className="text-xl shrink-0 mt-0.5">{pad.countryFlag}</span>
+                      <div className="min-w-0">
+                        <h4 className="font-display-telemetry text-sm font-bold text-slate-100 leading-snug truncate">
+                          {pad.name}
+                        </h4>
+                        <p className="text-[10px] font-mono-telemetry text-cyan-400 truncate">
+                          {pad.locationName} • {pad.country}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setClickedPadId(null)}
+                      className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Port Info Details */}
+                  <div className="space-y-2 text-xs font-mono-telemetry">
+                    <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                      <div className="p-1.5 rounded bg-[#070e1e] border border-slate-800">
+                        <span className="text-slate-500 block uppercase">Coordinates</span>
+                        <span className="font-bold text-slate-200">
+                          {formatTelemetryGeo(pad.latitude, pad.longitude)}
+                        </span>
+                      </div>
+                      <div className="p-1.5 rounded bg-[#070e1e] border border-slate-800">
+                        <span className="text-slate-500 block uppercase">Operator</span>
+                        <span className="font-bold text-cyan-300 truncate block">
+                          {pad.operator}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-2 rounded bg-[#070e1e] border border-slate-800">
+                      <span className="text-[10px] text-slate-500 block uppercase mb-0.5">Primary Rockets</span>
+                      <span className="text-[11px] text-slate-300 font-semibold leading-tight block">
+                        {pad.primaryRockets.slice(0, 4).join(', ')}
+                      </span>
+                    </div>
+
+                    {/* Active Launches from this Port */}
+                    {hasLaunches ? (
+                      <div className="p-2 rounded bg-emerald-950/40 border border-emerald-500/40">
+                        <div className="flex items-center justify-between text-[11px] text-emerald-300 font-bold mb-1">
+                          <span className="flex items-center space-x-1.5">
+                            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                            <span>{pad.launchesFromPad.length} Scheduled Mission(s)</span>
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-200 truncate font-semibold">
+                          {pad.launchesFromPad[0].name}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onSelectLaunch(pad.launchesFromPad[0])}
+                          className="mt-1.5 w-full flex items-center justify-center space-x-1 px-2.5 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-[11px] transition-colors"
+                        >
+                          <Rocket className="w-3 h-3" />
+                          <span>View Flight Dossier</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-slate-500 italic py-0.5">
+                        No immediate launches scheduled in current 10-flight window.
+                      </div>
+                    )}
+
+                    {/* View Full Spaceport Dossier Link */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        scrollToDossier();
+                        setClickedPadId(null);
+                      }}
+                      className="w-full flex items-center justify-center space-x-1.5 py-1.5 rounded-lg bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/50 text-cyan-300 text-xs font-bold transition-colors"
+                    >
+                      <span>Explore Full Dossier Below</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
-              </div>
+              )}
             </div>
           );
         })}
       </div>
 
-      {/* Selected Spaceport Dossier Panel */}
-      <div className="p-5 rounded-xl border border-cyan-500/30 bg-[#080d17] space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
-          <div>
-            <div className="flex items-center space-x-2 text-xs font-mono-telemetry text-cyan-400">
-              <span>{selectedPad.countryFlag}</span>
-              <span>{selectedPad.country}</span>
-              <span>•</span>
-              <span>{selectedPad.operator}</span>
-            </div>
-            <h3 className="font-display-telemetry text-xl font-bold text-slate-100 mt-0.5">
-              {selectedPad.name}
-            </h3>
-            <p className="text-xs font-mono-telemetry text-slate-400">{selectedPad.locationName}</p>
-          </div>
+      {/* 3. Spaceport Filter and Search Bar */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-800 bg-[#060913]">
+        {/* Search input */}
+        <div className="relative flex-1 max-w-md">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search 32 spaceports by name, country, rocket, or operator..."
+            className="w-full pl-9 pr-3 py-1.5 bg-[#03060c] border border-slate-800 rounded-lg text-xs font-mono-telemetry text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+          />
+        </div>
 
-          <div className="flex items-center space-x-3 text-xs font-mono-telemetry">
-            <div className="p-2 rounded bg-[#04060a] border border-slate-800 text-right">
-              <span className="text-[10px] text-slate-500 block">COORDINATES</span>
-              <span className="font-bold text-slate-200">
-                {selectedPad.latitude.toFixed(3)}° N, {selectedPad.longitude.toFixed(3)}° W
+        {/* Region filter pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 text-xs font-mono-telemetry scrollbar-none">
+          {(['ALL', 'Americas', 'Europe', 'Asia-Pacific', 'Eurasia', 'Middle East & Africa'] as SpaceportRegion[]).map(
+            (region) => (
+              <button
+                key={region}
+                onClick={() => {
+                  soundEffects.playTelemetryPing();
+                  setSelectedRegion(region);
+                }}
+                className={`px-2.5 py-1 rounded-md transition-colors shrink-0 ${
+                  selectedRegion === region
+                    ? 'bg-cyan-500 text-black font-bold'
+                    : 'bg-[#0a0f1c] text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                }`}
+              >
+                {region === 'ALL' ? 'ALL REGIONS (32)' : region.toUpperCase()}
+              </button>
+            )
+          )}
+        </div>
+      </div>
+
+      {/* 4. Selected Spaceport Deep Technical Dossier Panel */}
+      <div
+        id="spaceport-dossier-panel"
+        className="p-5 sm:p-6 rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-[#060a15] to-[#04060c] space-y-5 shadow-xl scroll-mt-20"
+      >
+        {/* Top title & geographic telemetry */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-mono-telemetry text-cyan-400 mb-1">
+              <span className="text-base">{selectedPad.countryFlag}</span>
+              <span className="font-semibold text-slate-200">{selectedPad.country}</span>
+              <span>•</span>
+              <span className="text-cyan-400">{selectedPad.operator}</span>
+              <span>•</span>
+              <span className="px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/30 text-cyan-300 text-[10px]">
+                {selectedPad.region.toUpperCase()}
               </span>
             </div>
-            <div className="p-2 rounded bg-[#04060a] border border-slate-800 text-right">
-              <span className="text-[10px] text-slate-500 block">PAD LAUNCHES</span>
+
+            <h3 className="font-display-telemetry text-xl sm:text-2xl font-bold text-slate-100">
+              {selectedPad.name}
+            </h3>
+            <p className="text-xs font-mono-telemetry text-slate-400 mt-0.5">
+              {selectedPad.locationName}
+            </p>
+          </div>
+
+          {/* Quick telemetry badges */}
+          <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono-telemetry">
+            <div className="p-2.5 rounded-lg bg-[#040711] border border-slate-800">
+              <span className="text-[10px] text-slate-500 block uppercase">Coordinates</span>
+              <span className="font-bold text-slate-200">
+                {formatTelemetryGeo(selectedPad.latitude, selectedPad.longitude)}
+              </span>
+            </div>
+
+            <div className="p-2.5 rounded-lg bg-[#040711] border border-slate-800">
+              <span className="text-[10px] text-slate-500 block uppercase">Elevation</span>
+              <span className="font-bold text-slate-200">{selectedPad.elevationM} meters ASL</span>
+            </div>
+
+            <div className="p-2.5 rounded-lg bg-[#040711] border border-slate-800">
+              <span className="text-[10px] text-slate-500 block uppercase">Historical Launches</span>
               <span className="font-bold text-cyan-400">{selectedPad.totalLaunches}+ orbital</span>
+            </div>
+
+            <div className="p-2.5 rounded-lg bg-[#040711] border border-slate-800">
+              <span className="text-[10px] text-slate-500 block uppercase">Established</span>
+              <span className="font-bold text-slate-200">{selectedPad.establishedYear}</span>
             </div>
           </div>
         </div>
 
-        {/* Primary Rockets Supported */}
-        <div className="text-xs font-mono-telemetry">
-          <span className="text-slate-500 mr-2">LAUNCH VEHICLE CAPABILITY:</span>
-          <span className="text-slate-300 font-semibold">{selectedPad.primaryRockets.join(' • ')}</span>
+        {/* Spaceport description & Key Highlights */}
+        <div className="space-y-2.5">
+          <p className="text-xs font-mono-telemetry text-slate-300 leading-relaxed">
+            {selectedPad.description}
+          </p>
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            {selectedPad.highlights.map((item, idx) => (
+              <span
+                key={idx}
+                className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-cyan-950/40 border border-cyan-500/20 text-[11px] font-mono-telemetry text-cyan-300"
+              >
+                <Sparkles className="w-3 h-3 text-cyan-400" />
+                <span>{item}</span>
+              </span>
+            ))}
+          </div>
         </div>
 
-        {/* Upcoming Launches from This Pad */}
+        {/* Launch Capabilities & Azimuth Corridors */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl border border-slate-800/80 bg-[#040711]">
+          <div className="space-y-1">
+            <span className="text-[11px] font-mono-telemetry uppercase text-slate-500 block">
+              PRIMARY LAUNCH VEHICLES:
+            </span>
+            <div className="text-xs font-mono-telemetry text-slate-200 font-semibold">
+              {selectedPad.primaryRockets.join(' • ')}
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <span className="text-[11px] font-mono-telemetry uppercase text-cyan-400 block">
+              LAUNCH AZIMUTH & INCLINATION CORRIDORS:
+            </span>
+            <div className="text-xs font-mono-telemetry text-slate-300">
+              {selectedPad.orbitalAzimuths}
+            </div>
+          </div>
+        </div>
+
+        {/* Upcoming Launches from this Spaceport */}
         <div>
-          <h4 className="text-xs font-mono-telemetry uppercase tracking-wider text-cyan-400 mb-2.5">
-            UPCOMING LAUNCHES SCHEDULED FROM THIS COMPLEX ({selectedPad.launchesFromPad.length})
-          </h4>
+          <div className="flex items-center justify-between mb-3">
+            <h4 className="text-xs font-mono-telemetry uppercase tracking-wider text-cyan-400 flex items-center space-x-1.5">
+              <span>UPCOMING SCHEDULED MISSIONS FROM THIS COMPLEX</span>
+              <span className="px-2 py-0.5 rounded-full bg-cyan-950 border border-cyan-500/40 text-cyan-300 font-bold">
+                {selectedPad.launchesFromPad.length}
+              </span>
+            </h4>
+          </div>
 
           {selectedPad.launchesFromPad.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -354,29 +732,94 @@ export const WorldPadMap: React.FC<WorldPadMapProps> = ({ launches, onSelectLaun
                 <div
                   key={launch.id}
                   onClick={() => onSelectLaunch(launch)}
-                  className="p-3.5 rounded-lg border border-slate-800 bg-[#05070c] hover:border-cyan-500/50 cursor-pointer transition-colors flex items-center justify-between gap-3"
+                  className="p-4 rounded-xl border border-slate-800 bg-[#03060c] hover:border-cyan-500/60 cursor-pointer transition-all duration-200 flex items-center justify-between gap-3 group"
                 >
-                  <div>
-                    <div className="text-xs font-mono-telemetry text-cyan-400 font-semibold">
-                      {launch.rocket.name} • {launch.agency.name}
+                  <div className="space-y-1 min-w-0">
+                    <div className="text-xs font-mono-telemetry text-cyan-400 font-bold flex items-center space-x-2">
+                      <span>{launch.rocket.name}</span>
+                      <span>•</span>
+                      <span className="text-slate-300">{launch.agency.name}</span>
                     </div>
-                    <div className="text-sm font-display-telemetry font-bold text-slate-100 line-clamp-1">
+
+                    <div className="text-sm font-display-telemetry font-bold text-slate-100 truncate group-hover:text-cyan-300 transition-colors">
                       {launch.name}
                     </div>
-                    <div className="text-[10px] font-mono-telemetry text-slate-400 mt-1">
-                      NET: {new Date(launch.net).toLocaleDateString()} at {new Date(launch.net).toLocaleTimeString()}
+
+                    <div className="flex items-center space-x-2 text-[11px] font-mono-telemetry text-slate-400">
+                      <Clock className="w-3 h-3 text-cyan-400 shrink-0" />
+                      <span>
+                        {new Date(launch.net).toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })}{' '}
+                        at{' '}
+                        {new Date(launch.net).toLocaleTimeString('en-US', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          timeZone: 'UTC',
+                          hour12: false,
+                        })}{' '}
+                        UTC
+                      </span>
                     </div>
                   </div>
 
-                  <ArrowRight className="w-4 h-4 text-cyan-400 shrink-0" />
+                  <div className="flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-cyan-950/50 border border-cyan-500/30 text-cyan-400 text-xs font-mono-telemetry shrink-0 group-hover:bg-cyan-500 group-hover:text-black transition-colors">
+                    <span>DOSSIER</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="p-4 rounded-lg border border-slate-800/80 bg-[#05070c] text-center text-xs font-mono-telemetry text-slate-500">
-              No active launches in current window for this specific pad. Check other spaceports on radar.
+            <div className="p-6 rounded-xl border border-slate-800/80 bg-[#03060c] text-center space-y-1.5">
+              <Compass className="w-5 h-5 mx-auto text-slate-600" />
+              <div className="text-xs font-mono-telemetry text-slate-400 font-semibold">
+                NO IMMEDIATE MISSIONS IN ACTIVE LAUNCH WINDOW
+              </div>
+              <p className="text-[11px] font-mono-telemetry text-slate-600 max-w-md mx-auto">
+                No scheduled flights from this complex in the current 10-launch window. Select another radar pin on the map or explore spaceports with active missions.
+              </p>
             </div>
           )}
+        </div>
+
+        {/* Spaceport Quick Directory List */}
+        <div className="pt-2 border-t border-slate-900">
+          <div className="flex items-center justify-between text-xs font-mono-telemetry text-slate-400 mb-2">
+            <span className="uppercase tracking-wider">GLOBAL SPACEPORT RADAR DIRECTORY ({filteredSpaceports.length})</span>
+            <span className="text-[10px] text-slate-500">CLICK TO LOCK RADAR FOCUS</span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-56 overflow-y-auto pr-1">
+            {filteredSpaceports.map((port) => {
+              const isCurrent = port.id === selectedPadId;
+              const hasFlights = port.launchesFromPad.length > 0;
+
+              return (
+                <button
+                  key={port.id}
+                  onClick={(e) => handlePadClick(e, port.id)}
+                  className={`p-2 rounded-lg border text-left transition-all ${
+                    isCurrent
+                      ? 'bg-cyan-950/70 border-cyan-400 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.2)]'
+                      : 'bg-[#03060c] border-slate-800/80 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[11px] font-mono-telemetry font-bold">
+                    <span className="truncate">{port.countryFlag} {port.shortName}</span>
+                    {hasFlights && (
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                    )}
+                  </div>
+                  <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                    {port.country}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

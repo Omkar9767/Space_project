@@ -64,7 +64,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedAgency, setSelectedAgency] = useState<FilterAgency>('ALL');
   const [selectedOrbit, setSelectedOrbit] = useState<FilterOrbit>('ALL');
-  const [selectedStatus, setSelectedStatus] = useState<FilterStatus>('ALL');
+  const [selectedStatus, setSelectedStatus] = useState<FilterStatus>('GO');
 
   // Load Data with sensible caching and error handling
   const loadData = async (force = false) => {
@@ -76,14 +76,15 @@ export default function App() {
       setLastUpdated(res.lastUpdated);
       setApiError(res.error || null);
 
-      // Default featured to the first launch if not yet selected
+      // Default featured to the first launch with status GO (Go for Launch) if available
       setFeaturedLaunch((current) => {
         if (current) {
           // Keep current if still in new list, update telemetry
           const matched = res.launches.find((l) => l.id === current.id);
           return matched || current;
         }
-        return res.launches[0] || null;
+        const goLaunch = res.launches.find((l) => l.status.code === 'GO');
+        return goLaunch || res.launches[0] || null;
       });
     } catch (err: any) {
       console.error('Failed to load launches from LL2 API:', err);
@@ -322,7 +323,7 @@ export default function App() {
                         setSearchQuery('');
                         setSelectedAgency('ALL');
                         setSelectedOrbit('ALL');
-                        setSelectedStatus('ALL');
+                        setSelectedStatus('GO');
                       }}
                       className="px-4 py-2 rounded-lg bg-cyan-500 text-black text-xs font-mono-telemetry font-bold uppercase hover:bg-cyan-400 transition-colors"
                     >

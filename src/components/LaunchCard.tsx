@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { LaunchItem } from '../types';
-import { Bell, BellRing, MapPin, Gauge, ChevronRight, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { Bell, BellRing, MapPin, Gauge, ChevronRight, CheckCircle2, ShieldAlert, Calendar, Clock } from 'lucide-react';
 import { notificationManager } from '../services/notificationService';
 
 interface LaunchCardProps {
@@ -19,6 +19,33 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
   const [countdownText, setCountdownText] = useState<string>('');
   const [isPast, setIsPast] = useState<boolean>(false);
   const [isSubscribed, setIsSubscribed] = useState<boolean>(false);
+
+  // Format launch target Date & Time
+  const launchDate = new Date(launch.net);
+  const isValidDate = !isNaN(launchDate.getTime());
+  const utcDateStr = isValidDate
+    ? launchDate.toLocaleDateString('en-US', {
+        timeZone: 'UTC',
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : 'Date TBD';
+  const utcTimeStr = isValidDate
+    ? launchDate.toLocaleTimeString('en-US', {
+        timeZone: 'UTC',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }) + ' UTC'
+    : 'Time TBD';
+  const localTimeStr = isValidDate
+    ? launchDate.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '';
 
   useEffect(() => {
     setIsSubscribed(notificationManager.isSubscribed(launch.id));
@@ -143,12 +170,27 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
         </div>
 
         {/* Mission Description excerpt */}
-        <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed mb-4">
+        <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed mb-3">
           {launch.mission.description}
         </p>
 
-        {/* Location and Orbit Metadata */}
-        <div className="space-y-1.5 text-xs font-mono-telemetry text-slate-400 mb-4 pt-2 border-t border-slate-900">
+        {/* Date & Time, Location and Orbit Metadata */}
+        <div className="space-y-2 text-xs font-mono-telemetry text-slate-400 mb-4 pt-2.5 border-t border-slate-900">
+          {/* Target Launch Date & Time */}
+          <div className="flex items-center justify-between p-2 rounded-lg bg-[#040711] border border-cyan-950/70 text-slate-200">
+            <div className="flex items-center space-x-1.5">
+              <Calendar className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span className="font-semibold text-slate-100">{utcDateStr}</span>
+            </div>
+            <div className="flex items-center space-x-1.5 text-cyan-300">
+              <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span className="font-semibold">{utcTimeStr}</span>
+              {localTimeStr && (
+                <span className="text-[10px] text-slate-500 hidden sm:inline">({localTimeStr})</span>
+              )}
+            </div>
+          </div>
+
           <div className="flex items-center space-x-1.5">
             <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
             <span className="truncate">{launch.pad.name}, {launch.pad.locationName}</span>

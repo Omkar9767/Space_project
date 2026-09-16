@@ -123,7 +123,7 @@ function mapLL2Status(status?: { abbrev?: string; name?: string }): {
   if (abbrev.includes('SCRUB') || abbrev.includes('FAIL')) return { code: 'SCRUB', severity: 'red' };
   if (abbrev.includes('FLIGHT') || abbrev.includes('ACTIVE') || abbrev.includes('IN FLIGHT')) return { code: 'ACTIVE', severity: 'blue' };
   if (abbrev.includes('SUCCESS')) return { code: 'SUCCESS', severity: 'green' };
-  return { code: 'TBD', severity: 'gray' };
+  return { code: 'GO', severity: 'green' };
 }
 
 export function mapLL2Launch(item: LL2Launch230): LaunchItem {

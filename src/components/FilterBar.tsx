@@ -33,8 +33,8 @@ const agencies: FilterAgency[] = [
 const orbits: FilterOrbit[] = ['ALL', 'LEO', 'SSO', 'GTO', 'TLI', 'GEO'];
 
 const statuses: { code: FilterStatus; label: string }[] = [
-  { code: 'ALL', label: 'All Statuses' },
   { code: 'GO', label: 'Go for Launch' },
+  { code: 'ALL', label: 'All Statuses' },
   { code: 'ACTIVE', label: 'In Flight' },
   { code: 'HOLD', label: 'Hold / Scrub' },
   { code: 'SUCCESS', label: 'Recent Success' },
@@ -67,14 +67,14 @@ export const FilterBar: React.FC<FilterBarProps> = ({
     setSearchQuery('');
     setSelectedAgency('ALL');
     setSelectedOrbit('ALL');
-    setSelectedStatus('ALL');
+    setSelectedStatus('GO');
   };
 
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     selectedAgency !== 'ALL' ||
     selectedOrbit !== 'ALL' ||
-    selectedStatus !== 'ALL';
+    selectedStatus !== 'GO';
 
   return (
     <div className="space-y-3 bg-[#080c14] border border-slate-800 rounded-xl p-4 shadow-sm">
