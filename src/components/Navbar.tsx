@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Volume2, VolumeX, Bell, RefreshCw, Radio, Globe, Rocket, Activity } from 'lucide-react';
+import { Volume2, VolumeX, Bell, RefreshCw, Radio, Globe, Rocket } from 'lucide-react';
 import { soundEffects } from '../services/soundEffects';
 import { notificationManager } from '../services/notificationService';
 
 interface NavbarProps {
-  activeTab: 'manifest' | 'map' | 'sim';
-  setActiveTab: (tab: 'manifest' | 'map' | 'sim') => void;
-  feedSource: 'live' | 'curated' | 'cache';
+  activeTab: 'manifest' | 'map';
+  setActiveTab: (tab: 'manifest' | 'map') => void;
+  feedSource: 'live' | 'cache';
   lastUpdated: string;
   onRefresh: () => void;
   isRefreshing: boolean;
@@ -56,7 +56,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     setIsMuted(nextState);
   };
 
-  const handleTabChange = (tab: 'manifest' | 'map' | 'sim') => {
+  const handleTabChange = (tab: 'manifest' | 'map') => {
     soundEffects.playTelemetryPing();
     setActiveTab(tab);
   };
@@ -115,18 +115,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               <Globe className="w-3.5 h-3.5" />
               <span>Global Spaceports</span>
             </button>
-            <button
-              id="tab-sim"
-              onClick={() => handleTabChange('sim')}
-              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                activeTab === 'sim'
-                  ? 'bg-cyan-500/15 text-cyan-400 border border-cyan-500/40 shadow-[0_0_10px_rgba(6,182,212,0.15)]'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-              }`}
-            >
-              <Activity className="w-3.5 h-3.5" />
-              <span>Flight Sim Profile</span>
-            </button>
           </div>
 
           {/* Right Action Controls: Mission Clock, Push Alert Drawer, Audio Mute, Live Source Refresh */}
@@ -144,13 +132,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               id="refresh-feed-btn"
               onClick={onRefresh}
               disabled={isRefreshing}
-              title={`Feed: ${feedSource.toUpperCase()} (Updated ${lastUpdated}). Click to poll live.`}
-              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-md border border-slate-800 bg-[#090d16] text-slate-300 hover:border-slate-700 text-xs font-mono-telemetry transition-colors"
+              title={`LL2 2.3.0 Feed: ${feedSource.toUpperCase()} (Last updated: ${lastUpdated || 'Initializing'}). Click to poll live.`}
+              className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md border border-slate-800 bg-[#090d16] text-slate-300 hover:border-slate-700 text-xs font-mono-telemetry transition-colors"
             >
               <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isRefreshing ? 'animate-spin' : ''}`} />
               <span className="hidden xl:inline text-[11px]">
-                {feedSource === 'live' ? 'LIVE FEED' : 'ORBITAL FEED'}
+                {feedSource === 'live' ? 'LL2 LIVE' : 'LL2 CACHE'}
               </span>
+              {lastUpdated && (
+                <span className="hidden 2xl:inline text-[10px] text-slate-500 border-l border-slate-800 pl-1.5">
+                  {lastUpdated}
+                </span>
+              )}
             </button>
 
             {/* Ambient Vertical Ascent Rocket Icon Toggle */}
@@ -221,14 +214,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             }`}
           >
             Spaceports
-          </button>
-          <button
-            onClick={() => handleTabChange('sim')}
-            className={`flex-1 text-center py-1 text-xs font-medium ${
-              activeTab === 'sim' ? 'text-cyan-400 border-b-2 border-cyan-400' : 'text-slate-400'
-            }`}
-          >
-            Flight Sim
           </button>
         </div>
       </div>

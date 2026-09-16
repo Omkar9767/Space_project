@@ -121,13 +121,25 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
         </div>
 
         {/* Mission Title & Rocket Vehicle */}
-        <div className="mb-2.5">
-          <div className="text-xs font-mono-telemetry text-slate-400 mb-0.5">
-            {launch.rocket.name} • <span className="text-slate-500">{launch.rocket.variant}</span>
+        <div className="mb-2.5 flex items-start justify-between gap-2">
+          <div>
+            <div className="text-xs font-mono-telemetry text-slate-400 mb-0.5">
+              {launch.rocket.name} • <span className="text-slate-500">{launch.rocket.variant}</span>
+            </div>
+            <h3 className="font-display-telemetry text-lg font-bold text-slate-100 group-hover:text-cyan-300 transition-colors line-clamp-1">
+              {launch.name}
+            </h3>
           </div>
-          <h3 className="font-display-telemetry text-lg font-bold text-slate-100 group-hover:text-cyan-300 transition-colors line-clamp-1">
-            {launch.name}
-          </h3>
+          {launch.missionPatchUrl && (
+            <div className="shrink-0 w-9 h-9 rounded-lg bg-slate-900 border border-slate-700/80 p-1 flex items-center justify-center overflow-hidden">
+              <img
+                src={launch.missionPatchUrl}
+                alt="Mission patch"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain"
+              />
+            </div>
+          )}
         </div>
 
         {/* Mission Description excerpt */}

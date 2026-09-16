@@ -50,14 +50,6 @@ export interface LaunchPad {
   recoveryZone?: string;
 }
 
-export interface FlightEvent {
-  timeSec: number; // relative to T-0
-  event: string;
-  altitudeKm: number;
-  speedKmh: number;
-  description: string;
-}
-
 export interface MissionPayload {
   name: string;
   type: string;
@@ -104,8 +96,9 @@ export interface LaunchItem {
   probability?: number | null; // weather Go %
   holdReason?: string;
   webcastUrl?: string;
+  videoUrls?: Array<{ title?: string; url: string; publisher?: string }>;
   imageUrl?: string;
-  flightProfile: FlightEvent[];
+  missionPatchUrl?: string;
   featured?: boolean;
 }
 

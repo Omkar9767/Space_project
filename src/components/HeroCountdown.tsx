@@ -128,16 +128,28 @@ export const HeroCountdown: React.FC<HeroCountdownProps> = ({ launch, onSelectLa
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6 items-center">
         {/* Left: Mission Identity & Rocket Info */}
         <div className="lg:col-span-6 space-y-3">
-          <div>
-            <div className="flex items-center space-x-2 text-xs font-mono-telemetry text-slate-400">
-              <span className="uppercase tracking-wider">PRIMARY VEHICLE:</span>
-              <span className="text-cyan-300 font-medium">{launch.rocket.name}</span>
-              <span className="text-slate-600">|</span>
-              <span>{launch.rocket.variant}</span>
+          <div className="flex items-start space-x-3.5">
+            {launch.missionPatchUrl && (
+              <div className="shrink-0 w-14 h-14 rounded-xl bg-slate-900 border border-cyan-500/30 p-1.5 flex items-center justify-center overflow-hidden shadow-[0_0_15px_rgba(6,182,212,0.15)] mt-1">
+                <img
+                  src={launch.missionPatchUrl}
+                  alt={`${launch.name} patch`}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            )}
+            <div>
+              <div className="flex items-center space-x-2 text-xs font-mono-telemetry text-slate-400">
+                <span className="uppercase tracking-wider">PRIMARY VEHICLE:</span>
+                <span className="text-cyan-300 font-medium">{launch.rocket.name}</span>
+                <span className="text-slate-600">|</span>
+                <span>{launch.rocket.variant}</span>
+              </div>
+              <h1 className="font-display-telemetry text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-100 mt-1 tracking-tight">
+                {launch.name}
+              </h1>
             </div>
-            <h1 className="font-display-telemetry text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-100 mt-1 tracking-tight">
-              {launch.name}
-            </h1>
           </div>
 
           <p className="text-xs sm:text-sm text-slate-300 line-clamp-2 leading-relaxed">
@@ -261,36 +273,6 @@ export const HeroCountdown: React.FC<HeroCountdownProps> = ({ launch, onSelectLa
               <ArrowUpRight className="w-3.5 h-3.5 text-cyan-400" />
             </button>
           </div>
-        </div>
-      </div>
-
-      {/* Bottom Mission Flight Milestones Timeline Preview */}
-      <div className="mt-6 pt-4 border-t border-slate-900">
-        <div className="flex items-center justify-between text-[11px] font-mono-telemetry text-slate-400 mb-2">
-          <span className="uppercase tracking-wider flex items-center space-x-1 text-slate-300">
-            <span>PLANNED FLIGHT TRAJECTORY PROFILE</span>
-          </span>
-          <span className="text-[10px] text-slate-500">AUTONOMOUS RANGE TELEMETRY</span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
-          {launch.flightProfile.slice(0, 6).map((step, idx) => (
-            <div
-              key={idx}
-              className="p-2 rounded border border-slate-800/80 bg-[#080c14] hover:border-cyan-500/30 transition-colors"
-            >
-              <div className="flex items-center justify-between text-[10px] font-mono-telemetry text-cyan-400 font-semibold">
-                <span>T{step.timeSec >= 0 ? `+${step.timeSec}s` : `${step.timeSec}s`}</span>
-                <span className="text-slate-500">{step.altitudeKm} km</span>
-              </div>
-              <div className="text-xs font-medium text-slate-200 truncate mt-0.5">
-                {step.event}
-              </div>
-              <div className="text-[10px] font-mono-telemetry text-slate-400 mt-0.5">
-                {step.speedKmh.toLocaleString()} km/h
-              </div>
-            </div>
-          ))}
         </div>
       </div>
     </div>

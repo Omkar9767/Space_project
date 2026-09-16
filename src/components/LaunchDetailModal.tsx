@@ -26,7 +26,7 @@ interface LaunchDetailModalProps {
   onSetAsFeatured: (launch: LaunchItem) => void;
 }
 
-type ModalTab = 'purpose' | 'vehicle' | 'pad' | 'profile' | 'notifications';
+type ModalTab = 'purpose' | 'vehicle' | 'pad' | 'notifications';
 
 export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
   launch,
@@ -98,24 +98,36 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
         {/* Header: Mission Banner & Identity */}
         <div className="p-5 sm:p-6 border-b border-slate-800 bg-gradient-to-r from-[#09111f] to-[#060910]">
           <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="flex items-center space-x-2 text-xs font-mono-telemetry text-cyan-400 mb-1">
-                <span>{launch.agency.name}</span>
-                <span>•</span>
-                <span>{launch.agency.country}</span>
-                <span>•</span>
-                <span className="text-slate-400">{launch.rocket.name}</span>
-              </div>
-              <h2 className="font-display-telemetry text-xl sm:text-2xl font-bold text-slate-100 tracking-tight">
-                {launch.name}
-              </h2>
-              <div className="flex flex-wrap items-center gap-2 mt-2 text-xs font-mono-telemetry">
-                <span className="px-2 py-0.5 rounded bg-cyan-950/60 text-cyan-300 border border-cyan-500/30">
-                  {countdownString}
-                </span>
-                <span className="text-slate-400">
-                  NET: {new Date(launch.net).toUTCString()}
-                </span>
+            <div className="flex items-start space-x-4">
+              {launch.missionPatchUrl && (
+                <div className="hidden sm:flex shrink-0 w-16 h-16 rounded-xl bg-slate-900/80 border border-cyan-500/30 p-1.5 items-center justify-center overflow-hidden shadow-[0_0_15px_rgba(6,182,212,0.2)]">
+                  <img
+                    src={launch.missionPatchUrl}
+                    alt={`${launch.name} mission patch`}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+              )}
+              <div>
+                <div className="flex items-center space-x-2 text-xs font-mono-telemetry text-cyan-400 mb-1">
+                  <span>{launch.agency.name}</span>
+                  <span>•</span>
+                  <span>{launch.agency.country}</span>
+                  <span>•</span>
+                  <span className="text-slate-400">{launch.rocket.name}</span>
+                </div>
+                <h2 className="font-display-telemetry text-xl sm:text-2xl font-bold text-slate-100 tracking-tight">
+                  {launch.name}
+                </h2>
+                <div className="flex flex-wrap items-center gap-2 mt-2 text-xs font-mono-telemetry">
+                  <span className="px-2 py-0.5 rounded bg-cyan-950/60 text-cyan-300 border border-cyan-500/30">
+                    {countdownString}
+                  </span>
+                  <span className="text-slate-400">
+                    NET: {new Date(launch.net).toUTCString()}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -173,21 +185,6 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
               }`}
             >
               Launch Complex & Pad
-            </button>
-
-            <button
-              id="modal-tab-profile"
-              onClick={() => {
-                soundEffects.playTelemetryPing();
-                setActiveTab('profile');
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono-telemetry uppercase tracking-wider transition-colors shrink-0 ${
-                activeTab === 'profile'
-                  ? 'bg-cyan-500 text-black font-bold'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-              }`}
-            >
-              Flight Profile
             </button>
 
             <button
@@ -441,43 +438,7 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
             </div>
           )}
 
-          {/* TAB 4: FLIGHT PROFILE TIMELINE */}
-          {activeTab === 'profile' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between text-xs font-mono-telemetry text-slate-400">
-                <span>NOMINAL MISSION EVENT TIMELINE</span>
-                <span>AUTONOMOUS FLIGHT SEQUENCER</span>
-              </div>
-
-              <div className="space-y-2.5">
-                {launch.flightProfile.map((step, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3.5 rounded-lg border border-slate-800 bg-[#090d16] flex items-center justify-between gap-3 hover:border-cyan-500/40 transition-colors"
-                  >
-                    <div className="flex items-center space-x-3">
-                      <div className="flex items-center justify-center w-14 py-1 rounded bg-cyan-950/60 border border-cyan-500/30 font-mono-telemetry font-bold text-xs text-cyan-300">
-                        T{step.timeSec >= 0 ? `+${step.timeSec}s` : `${step.timeSec}s`}
-                      </div>
-                      <div>
-                        <div className="font-display-telemetry font-semibold text-slate-200">
-                          {step.event}
-                        </div>
-                        <div className="text-xs text-slate-400">{step.description}</div>
-                      </div>
-                    </div>
-
-                    <div className="text-right font-mono-telemetry text-xs shrink-0 hidden sm:block">
-                      <div className="text-slate-200 font-semibold">{step.altitudeKm} km alt</div>
-                      <div className="text-slate-500 text-[11px]">{step.speedKmh.toLocaleString()} km/h</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* TAB 5: PUSH NOTIFICATIONS & COUNTDOWN ALERTS */}
+          {/* TAB 4: PUSH NOTIFICATIONS & COUNTDOWN ALERTS */}
           {activeTab === 'notifications' && (
             <div className="space-y-5">
               <div className="p-4 rounded-xl border border-cyan-500/30 bg-gradient-to-r from-cyan-950/30 to-blue-950/20">

@@ -9,17 +9,18 @@ import { FilterBar } from './components/FilterBar';
 import { LaunchCard } from './components/LaunchCard';
 import { LaunchDetailModal } from './components/LaunchDetailModal';
 import { WorldPadMap } from './components/WorldPadMap';
-import { FlightSimViewer } from './components/FlightSimViewer';
 import { NotificationCenterModal } from './components/NotificationCenterModal';
 import { AmbientAscentBeacon } from './components/AmbientAscentBeacon';
 import { Radio, RefreshCw, AlertCircle, Sparkles } from 'lucide-react';
 
 export default function App() {
   const [launches, setLaunches] = useState<LaunchItem[]>([]);
-  const [feedSource, setFeedSource] = useState<'live' | 'curated' | 'cache'>('curated');
+  const [feedSource, setFeedSource] = useState<'live' | 'cache'>('live');
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'manifest' | 'map' | 'sim'>('manifest');
+  const [isLoadingInitial, setIsLoadingInitial] = useState<boolean>(true);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'manifest' | 'map'>('manifest');
 
   // Featured launch shown in the primary countdown console & tracked by ambient beacon
   const [featuredLaunch, setFeaturedLaunch] = useState<LaunchItem | null>(null);
@@ -65,7 +66,7 @@ export default function App() {
   const [selectedOrbit, setSelectedOrbit] = useState<FilterOrbit>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<FilterStatus>('ALL');
 
-  // Initial Load
+  // Load Data with sensible caching and error handling
   const loadData = async (force = false) => {
     setIsRefreshing(true);
     try {
@@ -73,21 +74,39 @@ export default function App() {
       setLaunches(res.launches);
       setFeedSource(res.source);
       setLastUpdated(res.lastUpdated);
+      setApiError(res.error || null);
 
-      // Default featured to the first launch with status GO or imminent NET
-      if (!featuredLaunch && res.launches.length > 0) {
-        const primary = res.launches.find((l) => l.featured) || res.launches[0];
-        setFeaturedLaunch(primary);
-      }
-    } catch (err) {
-      console.error('Failed to load launches:', err);
+      // Default featured to the first launch if not yet selected
+      setFeaturedLaunch((current) => {
+        if (current) {
+          // Keep current if still in new list, update telemetry
+          const matched = res.launches.find((l) => l.id === current.id);
+          return matched || current;
+        }
+        return res.launches[0] || null;
+      });
+    } catch (err: any) {
+      console.error('Failed to load launches from LL2 API:', err);
+      setApiError(err?.message || 'Could not connect to Launch Library 2 API. Check network connectivity.');
     } finally {
       setIsRefreshing(false);
+      setIsLoadingInitial(false);
     }
   };
 
+  // Initial load
   useEffect(() => {
     loadData();
+  }, []);
+
+  // Sensible periodic refresh: automatically sync every 5 minutes (respects LL2 rate limits & uses cache)
+  useEffect(() => {
+    const autoRefreshInterval = setInterval(() => {
+      // Background re-check with cache validation
+      loadData(false);
+    }, 5 * 60 * 1000);
+
+    return () => clearInterval(autoRefreshInterval);
   }, []);
 
   // Periodic check (every 30 seconds) for subscribed countdown threshold alerts
@@ -217,84 +236,111 @@ export default function App() {
 
       {/* Main Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-7">
-        {/* Active Featured Countdown Console */}
-        {featuredLaunch && (
-          <HeroCountdown
-            launch={featuredLaunch}
-            onSelectLaunch={handleSelectForModal}
-          />
-        )}
-
-        {/* VIEW 1: LAUNCH MANIFEST & VEHICLE FLEET */}
-        {activeTab === 'manifest' && (
-          <div className="space-y-6">
-            {/* Filter and Query HUD */}
-            <FilterBar
-              searchQuery={searchQuery}
-              setSearchQuery={setSearchQuery}
-              selectedAgency={selectedAgency}
-              setSelectedAgency={setSelectedAgency}
-              selectedOrbit={selectedOrbit}
-              setSelectedOrbit={setSelectedOrbit}
-              selectedStatus={selectedStatus}
-              setSelectedStatus={setSelectedStatus}
-              totalCount={launches.length}
-              filteredCount={filteredLaunches.length}
-            />
-
-            {/* Launch Cards Grid */}
-            {filteredLaunches.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {filteredLaunches.map((launch) => (
-                  <LaunchCard
-                    key={launch.id}
-                    launch={launch}
-                    onSelectLaunch={handleSelectForModal}
-                    onSetAsFeatured={handleSetAsFeatured}
-                    isFeatured={featuredLaunch?.id === launch.id}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="p-12 rounded-2xl border border-slate-800 bg-[#080c14] text-center space-y-3">
-                <Radio className="w-8 h-8 mx-auto text-slate-500 animate-pulse" />
-                <h3 className="font-display-telemetry text-lg font-bold text-slate-300">
-                  NO MATCHING LAUNCH TELEMETRY FOUND
-                </h3>
-                <p className="text-xs font-mono-telemetry text-slate-500 max-w-md mx-auto">
-                  No scheduled orbital launches match your active search and agency filters. Try clearing your search or resetting filters.
-                </p>
-                <button
-                  onClick={() => {
-                    setSearchQuery('');
-                    setSelectedAgency('ALL');
-                    setSelectedOrbit('ALL');
-                    setSelectedStatus('ALL');
-                  }}
-                  className="px-4 py-2 rounded-lg bg-cyan-500 text-black text-xs font-mono-telemetry font-bold uppercase hover:bg-cyan-400 transition-colors"
-                >
-                  RESET FILTERS
-                </button>
-              </div>
-            )}
+        {/* API Warning / Error banner (e.g. rate limit or offline fallback) */}
+        {apiError && (
+          <div className="flex items-center justify-between p-3.5 rounded-xl border border-amber-500/40 bg-amber-950/20 text-amber-300 text-xs font-mono-telemetry">
+            <div className="flex items-center space-x-2.5">
+              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>{apiError}</span>
+            </div>
+            <button
+              onClick={() => loadData(true)}
+              className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/30 font-bold uppercase transition-colors shrink-0 ml-3"
+            >
+              RETRY SYNC
+            </button>
           </div>
         )}
 
-        {/* VIEW 2: GLOBAL SPACEPORTS RADAR MAP */}
-        {activeTab === 'map' && (
-          <WorldPadMap
-            launches={launches}
-            onSelectLaunch={handleSelectForModal}
-          />
-        )}
+        {/* Initial Loading Screen */}
+        {isLoadingInitial ? (
+          <div className="p-16 rounded-2xl border border-cyan-500/30 bg-[#060a12] text-center space-y-4">
+            <div className="relative w-12 h-12 mx-auto">
+              <RefreshCw className="w-12 h-12 text-cyan-400 animate-spin" />
+              <Radio className="w-5 h-5 text-cyan-300 absolute inset-0 m-auto animate-pulse" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="font-display-telemetry text-lg font-bold text-slate-100 uppercase tracking-wider">
+                CONNECTING TO LAUNCH LIBRARY 2 API (v2.3.0)
+              </h3>
+              <p className="text-xs font-mono-telemetry text-slate-400 max-w-md mx-auto">
+                Acquiring global orbital mission telemetry, stage profiles, and real-time countdown windows...
+              </p>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Active Featured Countdown Console */}
+            {featuredLaunch && (
+              <HeroCountdown
+                launch={featuredLaunch}
+                onSelectLaunch={handleSelectForModal}
+              />
+            )}
 
-        {/* VIEW 3: ASCENT TRAJECTORY TELEMETRY SIMULATOR */}
-        {activeTab === 'sim' && featuredLaunch && (
-          <FlightSimViewer
-            launches={launches}
-            selectedLaunch={featuredLaunch}
-            onSelectLaunch={(l) => setFeaturedLaunch(l)}
-          />
+            {/* VIEW 1: LAUNCH MANIFEST & VEHICLE FLEET */}
+            {activeTab === 'manifest' && (
+              <div className="space-y-6">
+                {/* Filter and Query HUD */}
+                <FilterBar
+                  searchQuery={searchQuery}
+                  setSearchQuery={setSearchQuery}
+                  selectedAgency={selectedAgency}
+                  setSelectedAgency={setSelectedAgency}
+                  selectedOrbit={selectedOrbit}
+                  setSelectedOrbit={setSelectedOrbit}
+                  selectedStatus={selectedStatus}
+                  setSelectedStatus={setSelectedStatus}
+                  totalCount={launches.length}
+                  filteredCount={filteredLaunches.length}
+                />
+
+                {/* Launch Cards Grid */}
+                {filteredLaunches.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {filteredLaunches.map((launch) => (
+                      <LaunchCard
+                        key={launch.id}
+                        launch={launch}
+                        onSelectLaunch={handleSelectForModal}
+                        onSetAsFeatured={handleSetAsFeatured}
+                        isFeatured={featuredLaunch?.id === launch.id}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-12 rounded-2xl border border-slate-800 bg-[#080c14] text-center space-y-3">
+                    <Radio className="w-8 h-8 mx-auto text-slate-500 animate-pulse" />
+                    <h3 className="font-display-telemetry text-lg font-bold text-slate-300">
+                      NO MATCHING LAUNCH TELEMETRY FOUND
+                    </h3>
+                    <p className="text-xs font-mono-telemetry text-slate-500 max-w-md mx-auto">
+                      No scheduled orbital launches match your active search and agency filters. Try clearing your search or resetting filters.
+                    </p>
+                    <button
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSelectedAgency('ALL');
+                        setSelectedOrbit('ALL');
+                        setSelectedStatus('ALL');
+                      }}
+                      className="px-4 py-2 rounded-lg bg-cyan-500 text-black text-xs font-mono-telemetry font-bold uppercase hover:bg-cyan-400 transition-colors"
+                    >
+                      RESET FILTERS
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* VIEW 2: GLOBAL SPACEPORTS RADAR MAP */}
+            {activeTab === 'map' && (
+              <WorldPadMap
+                launches={launches}
+                onSelectLaunch={handleSelectForModal}
+              />
+            )}
+          </>
         )}
       </main>
 
