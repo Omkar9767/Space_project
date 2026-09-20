@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { LaunchItem, TimeDisplayMode, UserGeoLocation, DailyThemeData } from '../types';
-import { Bell, BellRing, MapPin, Gauge, ChevronRight, CheckCircle2, ShieldAlert, Calendar, Clock, Layers, Globe, Rocket, Camera, Cpu, Target } from 'lucide-react';
+import { Bell, BellRing, MapPin, Gauge, ChevronRight, CheckCircle2, ShieldAlert, Calendar, Clock, Layers, Globe, Rocket, Camera, Cpu, Target, Video, ExternalLink } from 'lucide-react';
 import { notificationManager } from '../services/notificationService';
 import { getRocketVisualDossier } from '../data/rocketVisuals';
 import { formatLaunchTimes } from '../services/geoTimezoneService';
@@ -171,6 +171,15 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
   };
   const activeMode: TimeDisplayMode = (timeMode as TimeDisplayMode) || 'user';
   const formattedTimes = formatLaunchTimes(launch.net, activeMode, loc);
+
+  // Resolve Livestream feed link for this particular launch
+  const livestreamUrl =
+    launch.webcastUrl ||
+    (launch.videoUrls && launch.videoUrls.length > 0 ? launch.videoUrls[0].url : null) ||
+    `https://www.youtube.com/results?search_query=${encodeURIComponent(`${launch.agency.shortCode || launch.agency.name} ${launch.name} launch livestream`)}`;
+
+  const isDirectWebcast = Boolean(launch.webcastUrl || (launch.videoUrls && launch.videoUrls.length > 0));
+  const livestreamLabel = launch.videoUrls?.[0]?.title || (isDirectWebcast ? 'Official Webcast' : 'Live Mission Stream');
 
   useEffect(() => {
     setIsSubscribed(notificationManager.isSubscribed(launch.id));
@@ -358,6 +367,34 @@ export const LaunchCard: React.FC<LaunchCardProps> = ({
               <span className="text-emerald-400 font-semibold">{launch.probability}% GO</span>
             </div>
           )}
+
+          {/* Livestream Broadcast Link for this particular launch */}
+          <a
+            href={livestreamUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              e.stopPropagation();
+              soundEffects.playTelemetryPing();
+            }}
+            title={`Watch livestream for ${launch.name} (${isDirectWebcast ? 'Official Webcast' : 'Live Mission Feed'}) in a new tab`}
+            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-red-500/40 bg-gradient-to-r from-red-950/40 via-[#18080c] to-[#120508] hover:border-red-400/80 hover:from-red-900/40 hover:to-red-950/60 text-slate-200 transition-all group/stream shadow-[0_0_12px_rgba(239,68,68,0.12)] mt-2.5"
+          >
+            <div className="flex items-center space-x-2 min-w-0">
+              <span className="relative flex h-2 w-2 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-80"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+              </span>
+              <Video className="w-3.5 h-3.5 text-red-400 shrink-0" />
+              <span className="font-semibold text-xs text-slate-200 group-hover/stream:text-white truncate">
+                {livestreamLabel}
+              </span>
+            </div>
+            <div className="flex items-center space-x-1 text-[10px] text-red-400 group-hover/stream:text-red-300 shrink-0 ml-2 font-bold uppercase tracking-wider">
+              <span>WATCH LIVE</span>
+              <ExternalLink className="w-3 h-3 group-hover/stream:translate-x-0.5 transition-transform" />
+            </div>
+          </a>
         </div>
       </div>
 

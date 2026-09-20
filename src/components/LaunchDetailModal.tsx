@@ -19,6 +19,7 @@ import {
   Camera,
   Image as ImageIcon,
   Globe,
+  Video,
 } from 'lucide-react';
 import { notificationManager } from '../services/notificationService';
 import { soundEffects } from '../services/soundEffects';
@@ -161,6 +162,11 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
   const dossier = getRocketVisualDossier(launch.rocket.name, launch.agency.name);
   const headerImageUrl = launch.imageUrl || dossier.primaryImageUrl;
 
+  const livestreamUrl =
+    launch.webcastUrl ||
+    (launch.videoUrls && launch.videoUrls.length > 0 ? launch.videoUrls[0].url : null) ||
+    `https://www.youtube.com/results?search_query=${encodeURIComponent(`${launch.agency.shortCode || launch.agency.name} ${launch.name} launch livestream`)}`;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md overflow-y-auto">
       <div
@@ -227,6 +233,24 @@ export const LaunchDetailModal: React.FC<LaunchDetailModalProps> = ({
                       )}
                     </div>
                   )}
+
+                  {/* Livestream Action Button in Modal Header */}
+                  <a
+                    href={livestreamUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => soundEffects.playTelemetryPing()}
+                    title={`Open livestream for ${launch.name} in a new tab`}
+                    className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border border-red-500/50 bg-red-950/40 hover:bg-red-900/50 text-red-300 hover:text-white text-xs font-semibold tracking-wider transition-all shadow-[0_0_12px_rgba(239,68,68,0.18)]"
+                  >
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                    </span>
+                    <Video className="w-3.5 h-3.5 text-red-400" />
+                    <span className="uppercase">WATCH LIVESTREAM</span>
+                    <ExternalLink className="w-3 h-3 ml-0.5" />
+                  </a>
                 </div>
               </div>
             </div>

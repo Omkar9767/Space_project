@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { LaunchItem, TimeDisplayMode, UserGeoLocation, DailyThemeData } from '../types';
-import { Bell, BellRing, MapPin, Gauge, Shield, ArrowUpRight, Flame, Layers, Globe, Clock, Sparkles, Wrench, Eye } from 'lucide-react';
+import { Bell, BellRing, MapPin, Gauge, Shield, ArrowUpRight, Flame, Layers, Globe, Clock, Sparkles, Wrench, Eye, Video, ExternalLink } from 'lucide-react';
 import { notificationManager } from '../services/notificationService';
 import { soundEffects } from '../services/soundEffects';
 import { formatLaunchTimes } from '../services/geoTimezoneService';
@@ -42,6 +42,11 @@ export const HeroCountdown: React.FC<HeroCountdownProps> = ({
   const [isSubscribed, setIsSubscribed] = useState<boolean>(false);
 
   const formattedTimes = formatLaunchTimes(launch.net, timeMode, userLocation);
+
+  const livestreamUrl =
+    launch.webcastUrl ||
+    (launch.videoUrls && launch.videoUrls.length > 0 ? launch.videoUrls[0].url : null) ||
+    `https://www.youtube.com/results?search_query=${encodeURIComponent(`${launch.agency.shortCode || launch.agency.name} ${launch.name} launch livestream`)}`;
 
   useEffect(() => {
     setIsSubscribed(notificationManager.isSubscribed(launch.id));
@@ -401,6 +406,23 @@ export const HeroCountdown: React.FC<HeroCountdownProps> = ({
                 </>
               )}
             </button>
+
+            <a
+              href={livestreamUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => soundEffects.playTelemetryPing()}
+              title={`Watch live broadcast for ${launch.name} in a new tab`}
+              className="w-full sm:w-auto flex items-center justify-center space-x-1.5 py-2.5 px-4 rounded-xl border border-red-500/50 bg-gradient-to-r from-red-950/60 to-red-900/40 hover:from-red-900/60 hover:to-red-800/50 text-red-200 hover:text-white text-xs font-mono-telemetry uppercase tracking-wider transition-all shadow-[0_0_15px_rgba(239,68,68,0.2)] group/hero-stream"
+            >
+              <span className="relative flex h-2 w-2 mr-1">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+              </span>
+              <Video className="w-3.5 h-3.5 text-red-400" />
+              <span>WATCH LIVESTREAM</span>
+              <ExternalLink className="w-3 h-3 group-hover/hero-stream:translate-x-0.5 transition-transform" />
+            </a>
 
             <button
               id={`view-specs-${launch.id}`}
